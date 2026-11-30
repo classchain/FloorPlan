@@ -1,18 +1,35 @@
-# FloorPlan prototype — Land / Space levels
+# FloorPlan Prototype v0.3
 
-Prototype focused on separating land (Land) and operational space (Space), with buildings and rooms intentionally postponed.
+A browser prototype for registering educational land parcels and spaces.
 
 ## Run
-Serve this folder locally (e.g. `python -m http.server 8000`) and open http://localhost:8000. Network access is required for map tiles and CDN libraries.
 
-## Current features
-- Map panel is confined to the workspace; map no longer occupies the entire page.
-- Separate land and space registration entry points, each initially asks the geometry-import method: draw, DXF, or CSV.
-- Space can reference one or more existing lands (checkbox multi-select), copy their geometry into a multi-part space, or use independent / manually drawn / imported geometry.
-- OSM and satellite layer choices.
-- DXF polyline import and map-anchor placement preview; CSV longitude/latitude import.
-- Polygon editing and snap configuration via Leaflet Geoman; basic Alt-drag move, Alt+Shift rotate.
-- GeoJSON export includes record types and space-to-land references.
+Run from this directory with a local web server:
 
-## Known limitations
-This is an early prototype, not a verified production GIS editor. DXF import currently uses the first polyline and simple map anchoring, not a full georeferencing workflow. Space geometry based on selected lands is represented as multiple polygons (not dissolved). Snap behavior and drawing completion should be tested in-browser. The imported CSV format is rows of longitude,latitude.
+```bash
+python -m http.server 8000
+```
+
+Open `http://localhost:8000`.
+
+## DXF import workflow
+
+1. Start **Register land** or **Register space** and choose **DXF**.
+2. Select the CAD drawing unit (m, cm, or mm).
+3. The importer reads closed `LWPOLYLINE`, closed 2D `POLYLINE` (including bulge segments), and `CIRCLE` entities from the DXF ENTITIES section.
+4. If more than one closed boundary is found, choose its index when prompted.
+5. Move the pointer over the map: the selected boundary follows the pointer as a ghost preview. Click to anchor its centroid at that location.
+6. The imported polygon is added to the active land/space layer and can be edited with Leaflet-Geoman.
+7. Press Escape before placement to cancel.
+
+The CAD drawing is treated as local Cartesian geometry. It is not assumed to contain geographic coordinates. Placement is a translation onto the map; this prototype does not yet perform rotation/scale fitting from multiple control points or full DXF block/INSERT, SPLINE, HATCH, or 3D entity interpretation.
+
+## Current scope
+
+- Separate land and space records.
+- A space may reference one or more existing lands, or have an independently drawn/imported geometry.
+- OSM and satellite basemaps.
+- Polygon drawing/editing and basic snapping through Leaflet-Geoman.
+- DXF and CSV import, GeoJSON export.
+
+This is a prototype. Data is held in browser memory and is not persisted to a database.
