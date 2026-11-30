@@ -27,7 +27,7 @@ The CAD drawing is treated as local Cartesian geometry. It is not assumed to con
 ## Current scope
 
 - Separate land and space records.
-- A space may reference one or more existing lands, or have an independently drawn/imported geometry.
+- Land registration is fully independent: any number of legal parcels can be registered without creating a space. When registering a space, the user first declares whether it has land. A land-backed space can reuse one or more complete land polygons, or define a partial boundary by drawing, DXF, or CSV; in all cases its geometry must remain inside the selected land union. A no-land space is registered independently and is intended for later classification of its buildings as temporary.
 - OSM and satellite basemaps.
 - Polygon drawing/editing and basic snapping through Leaflet-Geoman.
 - DXF placement snapping to existing land vertices and edges (15 px tolerance).
@@ -40,3 +40,14 @@ This is a prototype. Data is held in browser memory and is not persisted to a da
 ## DXF placement snap behavior
 
 Snap is applied as a rigid translation to the entire imported ring; it never stretches or reshapes the CAD geometry. Vertex-to-vertex matches are preferred, followed by vertex-to-edge projection. The closest qualifying match within 15 screen pixels is used. The current prototype does not yet support edge-to-edge parallel alignment, angle snapping, or choosing among multiple snap candidates.
+
+
+## Land and space relationship
+
+- **Land** is the legal/title boundary. Registering land does not create or require a space.
+- **Space** is the operational boundary of the school. It may reuse one complete land or several complete lands, or be a partial geometry inside one or more selected lands.
+- To reuse whole lands, double-click a land polygon. Use Ctrl+click to select multiple lands, then double-click one selected land or use the toolbar action to create the space.
+- For a partial space, Ctrl+click the relevant land parcels and choose **ترسیم محدوده بخشی از زمین‌ها**, then choose drawing, DXF, or CSV. The geometry is rejected if it is not fully contained in the union of the selected lands.
+- If the answer to **آیا این فضا دارای زمین است؟** is no, the space is registered without land references. Building-level temporary status will be handled in the later building-registration stage.
+
+Containment validation uses Turf.js (loaded from unpkg CDN). This prototype remains in-memory only; persistence and server-side validation are not included.
