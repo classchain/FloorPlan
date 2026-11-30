@@ -20,18 +20,82 @@ function cadPointToLatLng(point, origin, unit){
   const metersPerPixel=(Math.cos(origin.lat*Math.PI/180)*2*Math.PI*6378137)/(256*Math.pow(2,zoom));
   return map.unproject(L.point(center.x+(point[0]*unit)/metersPerPixel,center.y-(point[1]*unit)/metersPerPixel),zoom);
 }
+function polygonLatLngs(layer){
+  const raw=layer.getLatLngs();
+  // DXF boundaries are simple outer rings; keep this helper tolerant of Leaflet's nesting.
+  let ring=raw;while(Array.isArray(ring)&&ring.length&&Array.isArray(ring[0]))ring=ring[0];
+  return Array.isArray(ring)?ring:[];
+}
+function nearestSnapOffset(points){
+  if(!snapOn)return null;
+  const candidates=[];
+  for(const rec of lands){
+    const ring=polygonLatLngs(rec.layer);if(ring.length<2)continue;
+    const target=ring.map(ll=>map.latLngToLayerPoint(ll));
+    // Vertex-to-vertex has priority over vertex-to-edge.
+    for(let i=0;i<points.length;i++){
+      const source=map.latLngToLayerPoint(points[i]);
+      for(const q of target){const d=source.distanceTo(q);if(d<=15)candidates.push({dx:q.x-source.x,dy:q.y-source.y,d,priority:0});}
+      for(let j=0;j<target.length;j++){
+        const a=target[j],b=target[(j+1)%target.length],vx=b.x-a.x,vy=b.y-a.y,len2=vx*vx+vy*vy||1;
+        const t=Math.max(0,Math.min(1,((source.x-a.x)*vx+(source.y-a.y)*vy)/len2));
+        const q=L.point(a.x+t*vx,a.y+t*vy),d=source.distanceTo(q);
+        if(d<=15)candidates.push({dx:q.x-source.x,dy:q.y-source.y,d,priority:1});
+      }
+    }
+  }
+  candidates.sort((a,b)=>a.priority-b.priority||a.d-b.d);
+  return candidates[0]||null;
+}
+let dxfPreviewPoints=[];
 function dxfPreviewAt(origin){
   if(!placingDxf||!dxfRings.length)return;
   const ring=dxfRings[activeDxfRing],cx=ring.reduce((a,p)=>a+p[0],0)/ring.length,cy=ring.reduce((a,p)=>a+p[1],0)/ring.length;
-  const pts=ring.map(p=>cadPointToLatLng([(p[0]-cx),(p[1]-cy)],origin,dxfUnit));
-  if(preview)preview.setLatLngs(pts);else preview=L.polygon(pts,{color:'#8e44ad',dashArray:'6 4',fillOpacity:.12,weight:2,interactive:false}).addTo(map);
+  let pts=ring.map(p=>cadPointToLatLng([p[0]-cx,p[1]-cy],origin,dxfUnit));
+  const snap=nearestSnapOffset(pts);
+  if(snap)pts=pts.map(ll=>map.layerPointToLatLng(map.latLngToLayerPoint(ll).add([snap.dx,snap.dy])));
+  dxfPreviewPoints=pts;
+  if(preview)preview.setLatLngs(pts);else preview=L.polygon(pts,{color:snap?'#00a58a':'#8e44ad',dashArray:'6 4',fillOpacity:.12,weight:2,interactive:false}).addTo(map);
+  if(preview)preview.setStyle({color:snap?'#00a58a':'#8e44ad'});
 }
 map.on('mousemove',e=>{if(placingDxf)dxfPreviewAt(e.latlng);});
-map.on('click',e=>{if(placingDxf){const ring=dxfRings[activeDxfRing],cx=ring.reduce((a,p)=>a+p[0],0)/ring.length,cy=ring.reduce((a,p)=>a+p[1],0)/ring.length;const pts=ring.map(p=>cadPointToLatLng([p[0]-cx,p[1]-cy],e.latlng,dxfUnit));if(preview){map.removeLayer(preview);preview=null;}placingDxf=null;const l=L.polygon(pts);const r={id:(mode==='land'?'L':'S')+(mode==='land'?lands.length+1:spaces.length+1),name:(mode==='land'?'زمین ':'فضا ')+(mode==='land'?lands.length+1:spaces.length+1),layer:l,landIds:[]};if(mode==='land'){lands.push(r);addLayer(l,'land',r);}else{spaces.push(r);addLayer(l,'space',r);}mode=null;dxfRings=[];refreshLists();say('پلیگون DXF در محل انتخاب‌شده ثبت شد؛ اکنون می‌توانید آن را ویرایش کنید.');}if(placingCsv){const l=L.polygon(placingCsv);if(mode==='land'){const r={id:'L'+(lands.length+1),name:`زمین ${lands.length+1}`,layer:l};lands.push(r);addLayer(l,'land',r);}else{const r={id:'S'+(spaces.length+1),name:`فضا ${spaces.length+1}`,layer:l,landIds:[]};spaces.push(r);addLayer(l,'space',r);}placingCsv=null;mode=null;refreshLists();say('CSV ثبت شد.');}});
+map.on('click',e=>{if(placingDxf){dxfPreviewAt(e.latlng);const pts=dxfPreviewPoints.slice();if(preview){map.removeLayer(preview);preview=null;}placingDxf=null;dxfPreviewPoints=[];const l=L.polygon(pts);const r={id:(mode==='land'?'L':'S')+(mode==='land'?lands.length+1:spaces.length+1),name:(mode==='land'?'زمین ':'فضا ')+(mode==='land'?lands.length+1:spaces.length+1),layer:l,landIds:[]};if(mode==='land'){lands.push(r);addLayer(l,'land',r);}else{spaces.push(r);addLayer(l,'space',r);}mode=null;dxfRings=[];refreshLists();say(snapOn?'پلیگون DXF جانمایی و در صورت نزدیکی به زمین موجود Snap شد.':'پلیگون DXF ثبت شد؛ اکنون می‌توانید آن را ویرایش کنید.');}if(placingCsv){const l=L.polygon(placingCsv);if(mode==='land'){const r={id:'L'+(lands.length+1),name:`زمین ${lands.length+1}`,layer:l};lands.push(r);addLayer(l,'land',r);}else{const r={id:'S'+(spaces.length+1),name:`فضا ${spaces.length+1}`,layer:l,landIds:[]};spaces.push(r);addLayer(l,'space',r);}placingCsv=null;mode=null;refreshLists();say('CSV ثبت شد.');}});
 map.on('pm:remove',e=>{const rec=e.layer._record;if(rec){lands=lands.filter(x=>x!==rec);spaces=spaces.filter(x=>x!==rec);refreshLists();}});
-map.on('mousedown',e=>{if(!selected||!e.originalEvent.altKey||e.originalEvent.button!==0)return;L.DomEvent.stop(e);const start=map.latLngToLayerPoint(e.latlng),center=map.latLngToLayerPoint(selected.getBounds().getCenter()),orig=selected.getLatLngs(),angle=Math.atan2(start.y-center.y,start.x-center.x);let active=true;map.dragging.disable();const move=ev=>{if(!active)return;const p=map.latLngToLayerPoint(ev.latlng);if(ev.originalEvent.shiftKey){const a=Math.atan2(p.y-center.y,p.x-center.x),d=a-angle;selected.setLatLngs(transform(orig,ll=>{const q=map.latLngToLayerPoint(ll),dx=q.x-center.x,dy=q.y-center.y;return map.layerPointToLatLng(L.point(center.x+dx*Math.cos(d)-dy*Math.sin(d),center.y+dx*Math.sin(d)+dy*Math.cos(d)));}));}else{const dx=p.x-start.x,dy=p.y-start.y;selected.setLatLngs(transform(orig,ll=>map.layerPointToLatLng(map.latLngToLayerPoint(ll).add([dx,dy]))));}};const end=()=>{active=false;map.dragging.enable();map.off('mousemove',move);map.off('mouseup',end);};map.on('mousemove',move);map.on('mouseup',end);});function transform(a,fn){if(!Array.isArray(a))return a;if(a.length&&a[0] instanceof L.LatLng)return a.map(fn);return a.map(x=>transform(x,fn));}
+function setGeometryAndRefreshHandles(layer,latlngs,wasEditing){
+  if(wasEditing&&layer.pm)layer.pm.disable();
+  layer.setLatLngs(latlngs);layer.redraw();
+  if(wasEditing&&layer.pm)layer.pm.enable({snappable:snapOn});
+}
+map.on('mousedown',e=>{
+  if(!selected||!selected.setLatLngs||!e.originalEvent.altKey||e.originalEvent.button!==0)return;
+  L.DomEvent.stop(e);
+  const start=map.latLngToLayerPoint(e.latlng),center=map.latLngToLayerPoint(selected.getBounds().getCenter()),orig=selected.getLatLngs();
+  const angle=Math.atan2(start.y-center.y,start.x-center.x);let active=true;
+  const wasEditing=!!(selected.pm&&selected.pm.enabled&&selected.pm.enabled());
+  if(wasEditing)selected.pm.disable();
+  map.dragging.disable();
+  const move=ev=>{
+    if(!active||!ev.latlng)return;
+    const p=map.latLngToLayerPoint(ev.latlng);let updated;
+    if(ev.originalEvent.shiftKey){
+      const a=Math.atan2(p.y-center.y,p.x-center.x),d=a-angle;
+      updated=transform(orig,ll=>{const q=map.latLngToLayerPoint(ll),dx=q.x-center.x,dy=q.y-center.y;return map.layerPointToLatLng(L.point(center.x+dx*Math.cos(d)-dy*Math.sin(d),center.y+dx*Math.sin(d)+dy*Math.cos(d)));});
+    }else{
+      const dx=p.x-start.x,dy=p.y-start.y;
+      updated=transform(orig,ll=>map.layerPointToLatLng(map.latLngToLayerPoint(ll).add([dx,dy])));
+    }
+    selected.setLatLngs(updated);selected.redraw();
+  };
+  const end=()=>{
+    if(!active)return;active=false;map.dragging.enable();map.off('mousemove',move);map.off('mouseup',end);
+    // Rebuild Leaflet.pm vertex markers from the final geometry so handles cannot remain at old coordinates.
+    if(wasEditing&&selected.pm)selected.pm.enable({snappable:snapOn});
+  };
+  map.on('mousemove',move);map.on('mouseup',end);
+});
+function transform(a,fn){if(!Array.isArray(a))return a;if(a.length&&a[0] instanceof L.LatLng)return a.map(fn);return a.map(x=>transform(x,fn));}
 document.getElementById('snapToggle').onchange=e=>{snapOn=e.target.checked;map.pm.setGlobalOptions({snappable:snapOn});say(snapOn?'Snap فعال':'Snap خاموش');};document.getElementById('addLand').onclick=document.getElementById('addLandSide').onclick=()=>methodDialog('land');document.getElementById('addSpace').onclick=document.getElementById('addSpaceSide').onclick=spaceDialog;document.getElementById('draw').onclick=()=>methodDialog(mode||'land');document.getElementById('importDxf').onclick=()=>methodDialog(mode||'land');document.getElementById('importCsv').onclick=()=>methodDialog(mode||'land');
 document.getElementById('dxfFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>8*1024*1024)throw Error('حداکثر حجم فایل DXF هشت مگابایت است.');dxfRings=parseDxfBoundaries(await f.text());activeDxfRing=0;if(![1,.01,.001].includes(dxfUnit))throw Error('واحد انتخاب‌شده معتبر نیست.');if(dxfRings.length>1){const choice=prompt(`در فایل ${dxfRings.length} پلیگون بسته پیدا شد. شماره پلیگون موردنظر را انتخاب کنید (از 1 تا ${dxfRings.length})`,'1');activeDxfRing=Number(choice)-1;if(!Number.isInteger(activeDxfRing)||activeDxfRing<0||activeDxfRing>=dxfRings.length)throw Error('شماره پلیگون معتبر نیست.');}placingDxf=true;placingCsv=null;map.getContainer().style.cursor='crosshair';say('پیش‌نمایش DXF به نشانگر متصل شد؛ روی محل تقریبی قرارگیری کلیک کنید. با Esc لغو می‌شود.');}catch(err){placingDxf=null;dxfRings=[];say('خطا در ورود DXF: '+err.message);}e.target.value='';};
 document.getElementById('csvFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const rows=(await f.text()).trim().split(/\r?\n/).map(s=>s.split(/[;,\t]/).map(v=>v.trim()));const pts=rows.map(r=>[Number(r[0]),Number(r[1])]).filter(p=>p.every(Number.isFinite));if(pts.length<3)throw Error('حداقل 3 نقطه (lon,lat) لازم است.');placingCsv=pts.map(([lon,lat])=>[lat,lon]);say('CSV بارگذاری شد؛ برای ثبت روی نقشه کلیک کنید.');}catch(err){say(err.message);}e.target.value='';};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){map.pm.disableDraw();placingDxf=null;placingCsv=null;dxfRings=[];drawTarget=null;map.getContainer().style.cursor='';if(preview){map.removeLayer(preview);preview=null;}say('عملیات لغو شد.');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){map.pm.disableDraw();placingDxf=null;placingCsv=null;dxfRings=[];dxfPreviewPoints=[];drawTarget=null;map.getContainer().style.cursor='';if(preview){map.removeLayer(preview);preview=null;}say('عملیات لغو شد.');}});
 document.getElementById('export').onclick=()=>{const fc={type:'FeatureCollection',features:[]};lands.forEach(l=>fc.features.push({type:'Feature',properties:{recordType:'land',id:l.id,name:l.name},geometry:l.layer.toGeoJSON().geometry}));spaces.forEach(s=>{if(s.layer.toGeoJSON)fc.features.push({...s.layer.toGeoJSON(),properties:{recordType:'space',id:s.id,name:s.name,landIds:s.landIds||[]}});else s.layer.eachLayer(l=>fc.features.push({...l.toGeoJSON(),properties:{recordType:'space',id:s.id,name:s.name,landIds:s.landIds||[]}}));});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(fc,null,2)],{type:'application/geo+json'}));a.download='floorplan-data.geojson';a.click();say('خروجی GeoJSON آماده شد.');};

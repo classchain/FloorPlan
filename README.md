@@ -1,4 +1,4 @@
-# FloorPlan Prototype v0.3
+# FloorPlan Prototype v0.4
 
 A browser prototype for registering educational land parcels and spaces.
 
@@ -18,9 +18,9 @@ Open `http://localhost:8000`.
 2. Select the CAD drawing unit (m, cm, or mm).
 3. The importer reads closed `LWPOLYLINE`, closed 2D `POLYLINE` (including bulge segments), and `CIRCLE` entities from the DXF ENTITIES section.
 4. If more than one closed boundary is found, choose its index when prompted.
-5. Move the pointer over the map: the selected boundary follows the pointer as a ghost preview. Click to anchor its centroid at that location.
+5. Move the pointer over the map: the selected boundary follows the pointer as a ghost preview. With Snap enabled, DXF vertices automatically seek the nearest existing land vertex (priority) or land edge within 15 screen pixels. The preview changes to teal when a snap is active. Click to place the snapped preview.
 6. The imported polygon is added to the active land/space layer and can be edited with Leaflet-Geoman.
-7. Press Escape before placement to cancel.
+7. After placement, hold **Alt** and drag to move the selected polygon; hold **Alt+Shift** and drag to rotate it. Vertex handles are rebuilt after the transform so they follow the polygon. Press Escape before placement to cancel.
 
 The CAD drawing is treated as local Cartesian geometry. It is not assumed to contain geographic coordinates. Placement is a translation onto the map; this prototype does not yet perform rotation/scale fitting from multiple control points or full DXF block/INSERT, SPLINE, HATCH, or 3D entity interpretation.
 
@@ -30,6 +30,13 @@ The CAD drawing is treated as local Cartesian geometry. It is not assumed to con
 - A space may reference one or more existing lands, or have an independently drawn/imported geometry.
 - OSM and satellite basemaps.
 - Polygon drawing/editing and basic snapping through Leaflet-Geoman.
+- DXF placement snapping to existing land vertices and edges (15 px tolerance).
+- Alt-drag translation and Alt+Shift-drag rotation with edit-handle refresh.
 - DXF and CSV import, GeoJSON export.
 
 This is a prototype. Data is held in browser memory and is not persisted to a database.
+
+
+## DXF placement snap behavior
+
+Snap is applied as a rigid translation to the entire imported ring; it never stretches or reshapes the CAD geometry. Vertex-to-vertex matches are preferred, followed by vertex-to-edge projection. The closest qualifying match within 15 screen pixels is used. The current prototype does not yet support edge-to-edge parallel alignment, angle snapping, or choosing among multiple snap candidates.
