@@ -26,7 +26,7 @@ function refreshLists(){
         const rooms=Array.isArray(f.rooms)?f.rooms:[];
         const floorDone=f.planPlacementConfirmed===true&&rooms.length>0&&rooms.every(r=>r.usageConfirmed===true);
         const roomHtml=rooms.length?rooms.map(r=>'<div class="tree-row room-row '+(r.usageConfirmed===true?'is-confirmed':'is-pending')+'" data-room="'+escapeBuildingText(r.id||'')+'"><span>اتاق '+escapeBuildingText(r.name||r.id||'بدون شناسه')+'</span><small>'+(r.usageConfirmed===true?'تأیید کاربری':'در انتظار تأیید کاربری')+'</small></div>').join(''):'<div class="tree-placeholder">اتاقی ثبت نشده است</div>';
-        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small>'+(f.planPlacementConfirmed===true?'جانمایی نهایی شده':(f.planPlacement?'جانمایی اولیه ـ نیازمند بررسی':'در انتظار جانمایی'))+'</small></div><div class="tree-plan-row"><span>'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacement?'نمایش/اصلاح جانمایی اولیه':'جانمایی پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
+        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small>'+(f.planPlacementConfirmed===true?'جانمایی نهایی شده':(f.planPlacement?'جانمایی اولیه ـ نیازمند بررسی':'در انتظار جانمایی'))+'</small></div><div class="tree-plan-row"><span class="plan-file-name" role="button" tabindex="0" data-plan-show="'+escapeBuildingText(b.id+':'+f.key)+'" title="نمایش پلان این طبقه">'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacement?'جانمایی اولیه':'جانمایی پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
       }).join('');
       return '<div class="tree-building"><div class="list-item building-list-item tree-row '+(buildingDone?'is-confirmed':'is-pending')+'" data-building="'+escapeBuildingText(b.id)+'"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(b.id)+' · '+escapeBuildingText(buildingUsageLabel(b.building_usage))+'</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div><div class="tree-floors">'+floorsHtml+'</div></div>';
     }).join(''):'<div class="tree-placeholder">ساختمانی برای این فضا ثبت نشده است</div>';
@@ -37,6 +37,7 @@ function refreshLists(){
   ll?.querySelectorAll('[data-delete-land]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('land',b.dataset.deleteLand);});
   sl?.querySelectorAll('[data-delete-space]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('space',b.dataset.deleteSpace);});
   sl?.querySelectorAll('[data-delete-building]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();confirmBuildingDelete(btn.dataset.deleteBuilding);});
+  sl?.querySelectorAll('[data-plan-show]').forEach(el=>{const showPlan=e=>{e.stopPropagation();const [buildingId,floorKey]=el.dataset.planShow.split(':');showFloorPlan(buildingId,floorKey);};el.onclick=showPlan;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPlan(e);}};});
   sl?.querySelectorAll('[data-plan-place]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const [buildingId,floorKey]=btn.dataset.planPlace.split(':');beginFloorPlanPlacement(buildingId,floorKey);});
 }
 function deleteRecord(kind,id){const record=kind==='land'?lands.find(x=>x.id===id):spaces.find(x=>x.id===id);if(!record)return;if(kind==='land'){const linked=spaces.filter(sp=>(sp.landIds||[]).includes(id));if(linked.length){say('این زمین به فضای '+linked.map(x=>x.name).join('، ')+' مرتبط است؛ ابتدا آن فضا را حذف کنید.');return;}}show(`<h3>تأیید حذف</h3><p>آیا از حذف ${kind==='land'?'زمین':'فضا'} «${record.name}» مطمئن هستید؟ این اقدام قابل بازگشت نیست.</p><div class="row"><button id="confirmDeleteRecord" style="background:#b33">حذف</button><button id="cancelDeleteRecord">لغو</button></div>`);document.getElementById('cancelDeleteRecord').onclick=close;document.getElementById('confirmDeleteRecord').onclick=()=>{close();if(record.layer){if(typeof record.layer.eachLayer==='function')record.layer.eachLayer(l=>map.removeLayer(l));map.removeLayer(record.layer);}if(kind==='land')lands=lands.filter(x=>x.id!==id);else spaces=spaces.filter(x=>x.id!==id);activeRecordKeys.delete(kind+':'+id);refreshLists();say(`${kind==='land'?'زمین':'فضا'} حذف شد.`);};}
@@ -321,16 +322,26 @@ function drawPlanLayer(f,ghost=false){
  item.group.setAttribute('opacity',ghost?'.72':'1');
  return item;
 }
+let visiblePlanFloor=null;
 function removePlanLayer(f){const layer=planLayers.get(f);if(layer){layer.remove();planLayers.delete(f);}}
+function hideAllFloorPlans(){for(const [f,item] of planLayers){item.remove();planLayers.delete(f);}visiblePlanFloor=null;}
+function showFloorPlan(buildingId,floorKey){
+ const found=findFloor(buildingId,floorKey);if(!found||!found.floor.rings?.length){say('هندسه DXF این طبقه در دسترس نیست.');return;}
+ if(activePlanPlacement)cancelFloorPlanPlacement();
+ hideAllFloorPlans();const f=found.floor;visiblePlanFloor=f;
+ if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
+ const item=drawPlanLayer(f,false);if(item)planLayers.set(f,{...item,remove:()=>item.svg.remove()});
+ say('پلان '+f.title+' نمایش داده شد؛ سایر پلان‌های ساختمان پنهان هستند.');
+}
 function renderFloorPlan(f){
+ if(visiblePlanFloor!==f){removePlanLayer(f);return;}
  removePlanLayer(f);if(!f?.planPlacement)return;
  const item=drawPlanLayer(f,false);if(!item)return;
- // SVG is positioned in Leaflet's overlay pane and repositioned on map view changes.
  planLayers.set(f,{...item,remove:()=>item.svg.remove()});
 }
 function redrawAllFloorPlans(){
  for(const [f,item] of planLayers){item.remove();planLayers.delete(f);}
- buildings.forEach(b=>b.floors.forEach(f=>{if(f.planPlacement)renderFloorPlan(f);}));
+ if(visiblePlanFloor?.planPlacement){const item=drawPlanLayer(visiblePlanFloor,false);if(item)planLayers.set(visiblePlanFloor,{...item,remove:()=>item.svg.remove()});}
 }
 function updateAllPlanOverlays(){
  for(const [f,item] of planLayers){
@@ -352,7 +363,7 @@ function propagatePlacement(sourceBuilding,sourceFloor){
   if(f===sourceFloor)return;
   f.planPlacement=inheritedPlacement(sourceFloor,f);
   f.planPlacementConfirmed=false;
-  renderFloorPlan(f);
+  removePlanLayer(f);
  });
 }
 function beginFloorPlanPlacement(buildingId,floorKey){
@@ -360,10 +371,11 @@ function beginFloorPlanPlacement(buildingId,floorKey){
  if(activePlanPlacement)cancelFloorPlanPlacement();
  const f=found.floor,prior=f.planPlacement;
  if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
- activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null};
+ hideAllFloorPlans();visiblePlanFloor=f;
+ activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null,positioned:false,lastPointer:null};
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;map.getContainer().style.cursor='crosshair';
  updateFloorPlanGhost(activePlanPlacement.pose);
- say('پلان '+f.title+' به نشانگر متصل شد. محل را با حرکت ماوس و زاویه را با Q/E یا دکمه‌ها تنظیم کنید؛ کلیک فقط جانمایی اولیه را ثبت می‌کند، نه تأیید نهایی.');
+ say('پلان '+f.title+' به نشانگر متصل است؛ حرکت ماوس محل تقریبی را تعیین می‌کند. کلیک اول محل را ثابت می‌کند؛ سپس Alt+حرکت برای جابه‌جایی و Alt+Shift+حرکت برای چرخش. کلیک دوم جانمایی اولیه را ثبت می‌کند.');
 }
 function drawActiveGhost(pose){
  const p=activePlanPlacement;if(!p)return;
@@ -376,12 +388,20 @@ function updateFloorPlanGhost(latlng){
  const pose={lat:latlng.lat,lon:L.Util.wrapNum(latlng.lng,[-180,180],true),cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation};
  drawActiveGhost(pose);
 }
-function rotateFloorPlan(degrees){
- if(!activePlanPlacement)return;
- activePlanPlacement.rotation=(activePlanPlacement.rotation+degrees+360)%360;
- const pose={...(activePlanPlacement.ghostPose||activePlanPlacement.pose),clockwise_deg:activePlanPlacement.rotation};
- drawActiveGhost(pose);
- say('زاویه پلان: '+activePlanPlacement.rotation+' درجه؛ کلیک روی نقشه برای ثبت جانمایی اولیه.');
+function adjustFloorPlanWithPointer(latlng,originalEvent){
+ const p=activePlanPlacement;if(!p?.positioned||!originalEvent?.altKey)return;
+ const previous=p.lastPointer||latlng;
+ if(originalEvent.shiftKey){
+  const delta=(latlng.lng-previous.lng)*100;
+  p.rotation=(p.rotation+delta+360)%360;
+  const pose={...(p.ghostPose||p.pose),clockwise_deg:p.rotation};
+  drawActiveGhost(pose);
+ }else{
+  const pose=p.ghostPose||p.pose;
+  const next={...pose,lat:pose.lat+(latlng.lat-previous.lat),lon:L.Util.wrapNum(pose.lon+(latlng.lng-previous.lng),[-180,180],true),clockwise_deg:p.rotation};
+  drawActiveGhost(next);
+ }
+ p.lastPointer=latlng;
 }
 function cancelFloorPlanPlacement(){
  if(!activePlanPlacement)return;
@@ -393,16 +413,23 @@ function cancelFloorPlanPlacement(){
 function commitFloorPlanPlacement(){
  const p=activePlanPlacement;if(!p?.ghostPose)return;
  p.ghost?.svg.remove();
- const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation};
+ const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation,provisional:true};
  p.floor.planPlacement=placement;p.floor.planPlacementConfirmed=false;
- renderFloorPlan(p.floor);propagatePlacement(p.building,p.floor);
+ hideAllFloorPlans();visiblePlanFloor=p.floor;renderFloorPlan(p.floor);propagatePlacement(p.building,p.floor);
  activePlanPlacement=null;const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
  map.getContainer().style.cursor='';refreshLists();
- say('جانمایی اولیه ثبت شد و به سایر طبقات منتقل شد. این جانمایی‌ها موقت‌اند و هیچ طبقه‌ای تأیید نهایی نشده است.');
+ say('جانمایی اولیه ثبت شد و فقط پلان همین طبقه نمایش داده می‌شود؛ موقعیت و زاویه به طبقات دیگر منتقل شد، بدون تأیید نهایی.');
 }
-map.on('mousemove',e=>{if(activePlanPlacement)updateFloorPlanGhost(e.latlng);});
-map.on('click',()=>{if(activePlanPlacement)commitFloorPlanPlacement();});
-document.getElementById('rotatePlanLeft')?.addEventListener('click',()=>rotateFloorPlan(-5));
-document.getElementById('rotatePlanRight')?.addEventListener('click',()=>rotateFloorPlan(5));
+map.on('mousemove',e=>{
+ const p=activePlanPlacement;if(!p)return;
+ if(!p.positioned)updateFloorPlanGhost(e.latlng);
+ else if(e.originalEvent?.altKey)adjustFloorPlanWithPointer(e.latlng,e.originalEvent);
+ else p.lastPointer=e.latlng;
+});
+map.on('click',()=>{
+ const p=activePlanPlacement;if(!p)return;
+ if(!p.positioned){p.positioned=true;p.lastPointer=null;say('محل تقریبی ثبت شد. برای اصلاح، Alt را نگه دارید و ماوس را حرکت دهید؛ برای چرخش Alt+Shift. کلیک بعدی جانمایی اولیه را ثبت می‌کند.');return;}
+ commitFloorPlanPlacement();
+});
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
-document.addEventListener('keydown',e=>{if(!activePlanPlacement)return;if(e.key.toLowerCase()==='q'){e.preventDefault();rotateFloorPlan(-5);}else if(e.key.toLowerCase()==='e'){e.preventDefault();rotateFloorPlan(5);}else if(e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
+document.addEventListener('keydown',e=>{if(activePlanPlacement&&e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
