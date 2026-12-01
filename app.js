@@ -263,7 +263,7 @@ function confirmBuildingDelete(id){
   const b=buildings.find(x=>x.id===id);if(!b)return;
   show('<h3>حذف ساختمان</h3><p>اطلاعات ساختمان «'+escapeBuildingText(b.name)+'» و ارجاع فایل‌های آن حذف شود؟</p><div class="row"><button id="confirmBuildingDelete">حذف</button><button id="cancelBuildingDelete">انصراف</button></div>');
   document.getElementById('cancelBuildingDelete').onclick=close;
-  document.getElementById('confirmBuildingDelete').onclick=()=>{buildings=buildings.filter(x=>x.id!==b.id);close();refreshLists();say('اطلاعات ساختمان حذف شد.');};
+  document.getElementById('confirmBuildingDelete').onclick=()=>{b.floors.forEach(f=>removePlanLayer(f));if(activePlanPlacement?.buildingId===b.id)cancelFloorPlanPlacement();buildings=buildings.filter(x=>x.id!==b.id);close();refreshLists();say('اطلاعات ساختمان حذف شد.');};
 }
 function refreshBuildingList(){refreshLists();}
 document.getElementById('addBuilding').onclick=document.getElementById('addBuildingSide').onclick=startBuildingRegistration;
@@ -359,7 +359,7 @@ function beginFloorPlanPlacement(buildingId,floorKey){
  const f=found.floor,prior=f.planPlacement;
  if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
  activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null};
- const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;
+ const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;map.getContainer().style.cursor='crosshair';
  updateFloorPlanGhost(activePlanPlacement.pose);
  say('پلان '+f.title+' به نشانگر متصل شد. محل را با حرکت ماوس و زاویه را با Q/E یا دکمه‌ها تنظیم کنید؛ کلیک فقط جانمایی اولیه را ثبت می‌کند، نه تأیید نهایی.');
 }
