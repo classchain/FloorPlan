@@ -51,3 +51,12 @@ Snap is applied as a rigid translation to the entire imported ring; it never str
 - If the answer to **آیا این فضا دارای زمین است؟** is no, the space is registered without land references. Building-level temporary status will be handled in the later building-registration stage.
 
 Containment validation uses Turf.js (loaded from unpkg CDN). This prototype remains in-memory only; persistence and server-side validation are not included.
+
+
+## Building registration (initial workflow)
+
+- A building is linked to exactly one registered space; a space may contain multiple buildings.
+- The user enters above-ground floor count (including ground floor) and basement floor count first.
+- The application generates the ordered floor list from the lowest basement through ground floor and upper floors.
+- Exactly one DXF file is assigned to each floor. The current DXF parser checks that the file contains at least one supported closed boundary and reports the number of detected closed polygons.
+- This stage stores the selected browser File objects and their metadata in memory only. It does not yet extract floor footprints or room polygons into map layers, persist files, or export building/floor records.
