@@ -323,8 +323,7 @@ function removePlanLayer(f){const layer=planLayers.get(f);if(layer){map.removeLa
 function renderFloorPlan(f){
  removePlanLayer(f);if(!f?.planPlacement)return;
  const item=drawPlanLayer(f,false);if(!item)return;
- const layer=L.layerGroup();layer.addLayer({ _leaflet_id:L.Util.stamp(item.svg), addTo(){}, remove(){item.svg.remove();}, on(){}, off(){} });
- // Keep SVG lifecycle explicit; it is repositioned on map view changes.
+ // SVG is positioned in Leaflet's overlay pane and repositioned on map view changes.
  planLayers.set(f,{...item,remove:()=>item.svg.remove()});
 }
 function redrawAllFloorPlans(){
@@ -358,6 +357,7 @@ function beginFloorPlanPlacement(buildingId,floorKey){
  const found=findFloor(buildingId,floorKey);if(!found||!Array.isArray(found.floor.rings)||!found.floor.rings.length){say('هندسه DXF این طبقه در دسترس نیست؛ فایل را دوباره تخصیص دهید.');return;}
  if(activePlanPlacement)cancelFloorPlanPlacement();
  const f=found.floor,prior=f.planPlacement;
+ if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
  activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null};
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;
  updateFloorPlanGhost(activePlanPlacement.pose);
