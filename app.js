@@ -119,6 +119,27 @@ document.getElementById('export').onclick=()=>{const fc={type:'FeatureCollection
 // Building registration: enter floor counts first, then assign one DXF file to each floor.
 let buildings=[], buildingDraft=null;
 function escapeBuildingText(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+const buildingUsageGroups=new Map([
+  ['آموزشی',['آموزشی']],
+  ['کمک‌آموزشی',['آزمایشگاه','کارگاه','کتابخانه']],
+  ['اجتماعات و فرهنگی',['سالن چندمنظوره','سالن اجتماعات','آمفی‌تئاتر','سینما','نمازخانه']],
+  ['ورزش و تفریح',['سالن ورزشی','آلاچیق']],
+  ['سکونت و اقامت',['خوابگاه','خانه سازمانی','سرایداری']],
+  ['تغذیه و عرضهٔ کالا',['آشپزخانه','سلف‌سرویس','سلف‌سرویس و آشپزخانه','بوفه','تعاونی مصرف']],
+  ['بهداشت و درمان',['کلینیک','سرویس بهداشتی','حمام','آبخوری مسقف']],
+  ['اداری و نگهبانی',['اداری','ورودی و نگهبانی']],
+  ['تأسیسات و پشتیبانی',['موتورخانه','اتاق برق','انبار','انباری کوچک','پارکینگ']]
+]);
+function buildingUsageLabel(usage){
+  if(!usage?.category||!usage?.type)return 'کاربری تعیین نشده';
+  return usage.category===usage.type?usage.type:usage.category+' / '+usage.type;
+}
+function buildingUsageControls(){
+  const categoryOptions=['<option value="">انتخاب دسته اصلی</option>',...Array.from(buildingUsageGroups.keys(),category=>'<option value="'+escapeBuildingText(category)+'" '+(buildingDraft.building_usage.category===category?'selected':'')+'>'+escapeBuildingText(category)+'</option>')].join('');
+  const category=buildingDraft.building_usage.category,types=buildingUsageGroups.get(category)||[];
+  const typeOptions=['<option value="">انتخاب کاربری جزئی</option>',...types.map(type=>'<option value="'+escapeBuildingText(type)+'" '+(buildingDraft.building_usage.type===type?'selected':'')+'>'+escapeBuildingText(type)+'</option>')].join('');
+  return '<section class="building-usage-picker"><label>دسته اصلی کاربری ساختمان<select id="buildingUsageCategory">'+categoryOptions+'</select></label><label>کاربری جزئی<select id="buildingUsageType" '+(!category||types.length===1?'disabled':'')+'>'+typeOptions+'</select></label><p class="hint">انتخاب کاربری در این مرحله اختیاری است؛ در صورت انتخاب، دسته و زیرگروه آن برای همین ساختمان ثبت می‌شود.</p></section>';
+}
 function makeBuildingFloors(basementCount,aboveGroundCount){
   const floors=[];
   for(let n=basementCount;n>=1;n--)floors.push({key:'B'+n,level:-n,title:'زیرزمین '+n});
@@ -128,19 +149,27 @@ function makeBuildingFloors(basementCount,aboveGroundCount){
 }
 function startBuildingRegistration(){
   if(!spaces.length){show('<h3>ثبت ساختمان</h3><p>برای ثبت ساختمان ابتدا باید حداقل یک فضا ثبت شده باشد. هر ساختمان به دقیقاً یک فضا متصل می‌شود.</p><button id="buildingNoSpaceClose">متوجه شدم</button>');document.getElementById('buildingNoSpaceClose').onclick=close;return;}
-  buildingDraft={name:'',spaceId:spaces[0].id,aboveGroundCount:1,basementCount:0,files:[]};
+  buildingDraft={name:'',spaceId:spaces[0].id,building_usage:{category:null,type:null},aboveGroundCount:1,basementCount:0,files:[]};
   renderBuildingDetailsStep();
 }
 function renderBuildingDetailsStep(){
   const options=spaces.map(s=>'<option value="'+escapeBuildingText(s.id)+'" '+(s.id===buildingDraft.spaceId?'selected':'')+'>'+escapeBuildingText(s.name)+' ('+escapeBuildingText(s.id)+')</option>').join('');
-  show('<h3>مشخصات اولیه ساختمان</h3><label>نام یا شناسه نمایشی ساختمان<input id="buildingNameInput" type="text" maxlength="100" placeholder="مثلاً ساختمان آموزشی شماره ۱" value="'+escapeBuildingText(buildingDraft.name)+'"></label><label>فضای متعلق به ساختمان<select id="buildingSpaceSelect">'+options+'</select></label><p class="hint">هر ساختمان فقط به یک فضا متصل می‌شود. یک فضا می‌تواند چند ساختمان داشته باشد.</p><label>تعداد طبقات روی زمین (شامل همکف)<input id="aboveGroundCountInput" type="number" min="1" max="100" value="'+buildingDraft.aboveGroundCount+'"></label><label>تعداد طبقات زیرزمین<input id="basementCountInput" type="number" min="0" max="50" value="'+buildingDraft.basementCount+'"></label><p class="hint">برای مثال، ۳ طبقه روی زمین یعنی همکف، طبقه اول و طبقه دوم.</p><div class="row"><button id="buildingContinue">ادامه و تخصیص فایل‌ها</button><button id="buildingCancel" type="button">لغو</button></div>');
+  show('<h3>مشخصات اولیه ساختمان</h3><label>نام یا شناسه نمایشی ساختمان<input id="buildingNameInput" type="text" maxlength="100" placeholder="مثلاً ساختمان آموزشی شماره ۱" value="'+escapeBuildingText(buildingDraft.name)+'"></label><label>فضای متعلق به ساختمان<select id="buildingSpaceSelect">'+options+'</select></label><p class="hint">هر ساختمان فقط به یک فضا متصل می‌شود. یک فضا می‌تواند چند ساختمان داشته باشد.</p>'+buildingUsageControls()+'<label>تعداد طبقات روی زمین (شامل همکف)<input id="aboveGroundCountInput" type="number" min="1" max="100" value="'+buildingDraft.aboveGroundCount+'"></label><label>تعداد طبقات زیرزمین<input id="basementCountInput" type="number" min="0" max="50" value="'+buildingDraft.basementCount+'"></label><p class="hint">برای مثال، ۳ طبقه روی زمین یعنی همکف، طبقه اول و طبقه دوم.</p><div class="row"><button id="buildingContinue">ادامه و تخصیص فایل‌ها</button><button id="buildingCancel" type="button">لغو</button></div>');
+  const usageCategory=document.getElementById('buildingUsageCategory'),usageType=document.getElementById('buildingUsageType');
+  usageCategory.onchange=()=>{
+    const category=usageCategory.value,types=buildingUsageGroups.get(category)||[];
+    buildingDraft.building_usage={category:category||null,type:types.length===1?types[0]:null};
+    usageType.innerHTML='<option value="">انتخاب کاربری جزئی</option>'+types.map(type=>'<option value="'+escapeBuildingText(type)+'">'+escapeBuildingText(type)+'</option>').join('');
+    usageType.disabled=!category||types.length===1;
+  };
+  usageType.onchange=()=>{buildingDraft.building_usage.type=usageType.value||null;};
   document.getElementById('buildingContinue').onclick=()=>{
     const name=document.getElementById('buildingNameInput').value.trim(),spaceId=document.getElementById('buildingSpaceSelect').value;
     const above=Number(document.getElementById('aboveGroundCountInput').value),basement=Number(document.getElementById('basementCountInput').value);
     if(!name){say('برای ساختمان نام یا شناسه وارد کنید.');return;}
     if(!spaces.some(s=>s.id===spaceId)){say('فضای انتخاب‌شده معتبر نیست.');return;}
     if(!Number.isInteger(above)||above<1||above>100||!Number.isInteger(basement)||basement<0||basement>50){say('تعداد طبقات معتبر نیست؛ حداقل یک طبقه روی زمین (همکف) لازم است.');return;}
-    buildingDraft={...buildingDraft,name,spaceId,aboveGroundCount:above,basementCount:basement,files:[]};
+    buildingDraft={...buildingDraft,name,spaceId,building_usage:{category:buildingDraft.building_usage.category,type:buildingDraft.building_usage.type},aboveGroundCount:above,basementCount:basement,files:[]};
     buildingDraft.floors=makeBuildingFloors(basement,above);renderBuildingFilesStep();
   };
   document.getElementById('buildingCancel').onclick=()=>{buildingDraft=null;close();};
@@ -194,12 +223,12 @@ function updateBuildingFileSummary(){
 }
 function saveBuildingRegistration(){
   if(!buildingDraft||buildingDraft.files.length!==buildingDraft.floors.length||buildingDraft.floors.some(f=>!buildingDraft.files.some(x=>x.floorKey===f.key))){say('برای تمام طبقات باید دقیقاً یک فایل DXF معتبر انتخاب شود.');return;}
-  const record={id:'B'+(buildings.length+1),name:buildingDraft.name,spaceId:buildingDraft.spaceId,aboveGroundCount:buildingDraft.aboveGroundCount,basementCount:buildingDraft.basementCount,floors:buildingDraft.floors.map(f=>({...f,...buildingDraft.files.find(x=>x.floorKey===f.key)}))};
+  const record={id:'B'+(buildings.length+1),name:buildingDraft.name,spaceId:buildingDraft.spaceId,building_usage:{...buildingDraft.building_usage},aboveGroundCount:buildingDraft.aboveGroundCount,basementCount:buildingDraft.basementCount,floors:buildingDraft.floors.map(f=>({...f,...buildingDraft.files.find(x=>x.floorKey===f.key)}))};
   buildings.push(record);buildingDraft=null;close();refreshBuildingList();say('اطلاعات ساختمان و تطبیق فایل‌های طبقات ثبت شد. هندسه‌ها هنوز وارد نقشه نشده‌اند.');
 }
 function refreshBuildingList(){
   const el=document.getElementById('buildingList');if(!el)return;
-  el.innerHTML=buildings.length?buildings.map(b=>{const linkedSpace=spaces.find(s=>s.id===b.spaceId);return '<div class="list-item building-list-item"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(linkedSpace?.name||b.spaceId)+' · '+escapeBuildingText(b.id)+' · '+b.aboveGroundCount+' طبقه روی زمین · '+b.basementCount+' زیرزمین · '+b.floors.length+' فایل DXF</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div>';}).join(''):'هنوز ساختمانی ثبت نشده است.';
+  el.innerHTML=buildings.length?buildings.map(b=>{const linkedSpace=spaces.find(s=>s.id===b.spaceId);return '<div class="list-item building-list-item"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(linkedSpace?.name||b.spaceId)+' · '+escapeBuildingText(b.id)+' · '+escapeBuildingText(buildingUsageLabel(b.building_usage))+' · '+b.aboveGroundCount+' طبقه روی زمین · '+b.basementCount+' زیرزمین · '+b.floors.length+' فایل DXF</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div>';}).join(''):'هنوز ساختمانی ثبت نشده است.';
   el.querySelectorAll('[data-delete-building]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const b=buildings.find(x=>x.id===btn.dataset.deleteBuilding);if(!b)return;show('<h3>حذف ساختمان</h3><p>اطلاعات ساختمان «'+escapeBuildingText(b.name)+'» و ارجاع فایل‌های آن حذف شود؟</p><div class="row"><button id="confirmBuildingDelete">حذف</button><button id="cancelBuildingDelete">انصراف</button></div>');document.getElementById('cancelBuildingDelete').onclick=close;document.getElementById('confirmBuildingDelete').onclick=()=>{buildings=buildings.filter(x=>x.id!==b.id);close();refreshBuildingList();say('اطلاعات ساختمان حذف شد.');};});
 }
 document.getElementById('addBuilding').onclick=document.getElementById('addBuildingSide').onclick=startBuildingRegistration;
