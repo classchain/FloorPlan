@@ -57,3 +57,19 @@ aside hr{border:0;border-top:1px solid #e7eaed;margin:10px 0}
 .floor-plan-overlay{pointer-events:none!important;overflow:visible}.floor-plan-ghost{filter:drop-shadow(0 0 2px #fff)}
 
 .plan-file-name{cursor:pointer;color:#245f82;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}.plan-file-name:hover{color:#123c58;background:#e9f2f7}
+
+
+/* Typography refinement */
+body,button,input,select,textarea{font-family:"Vazirmatn",Tahoma,"Segoe UI",sans-serif}
+body{font-size:14px;line-height:1.75;color:#25313a}
+header strong{font-weight:700;letter-spacing:-.2px}
+header span{font-size:13px;line-height:1.8}
+button{font-weight:500;letter-spacing:0;border-radius:8px;transition:background-color .15s ease,filter .15s ease,transform .15s ease}
+button:hover{transform:translateY(-1px)}
+aside{font-size:13px;line-height:1.9}
+aside h3{font-weight:600;line-height:1.8}
+.list,.tree-row,.tree-plan-row,.floor-file-status,.building-list-item small,.queue-file-meta{line-height:1.85}
+.dialog-card{line-height:1.9}
+.dialog-card h3{font-weight:600}
+.dialog-card input,.dialog-card select,.building-floor-table select{font-family:inherit;line-height:1.8}
+#status{line-height:1.9}
