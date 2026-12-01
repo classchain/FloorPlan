@@ -13,3 +13,5 @@
 .floor-file-status{font-size:11px;color:#52616b;overflow-wrap:anywhere;margin-top:3px}
 #buildingSave:disabled{background:#aab4bb;cursor:not-allowed}
 .building-list-item small{display:block;color:#66737c;font-size:11px;font-weight:normal}
+
+.queue-file-meta{display:block;color:#66737c;font-size:11px;margin-top:3px}.building-floor-table select{width:100%;max-width:230px;padding:7px;border:1px solid #ccd3d8;border-radius:5px;background:#fff;font:inherit;font-size:12px}.building-floor-table td{overflow-wrap:anywhere}.building-floor-table td:last-child{white-space:nowrap}
