@@ -26,7 +26,7 @@ function refreshLists(){
         const rooms=Array.isArray(f.rooms)?f.rooms:[];
         const floorDone=f.planPlacementConfirmed===true&&rooms.length>0&&rooms.every(r=>r.usageConfirmed===true);
         const roomHtml=rooms.length?rooms.map(r=>'<div class="tree-row room-row '+(r.usageConfirmed===true?'is-confirmed':'is-pending')+'" data-room="'+escapeBuildingText(r.id||'')+'"><span>اتاق '+escapeBuildingText(r.name||r.id||'بدون شناسه')+'</span><small>'+(r.usageConfirmed===true?'تأیید کاربری':'در انتظار تأیید کاربری')+'</small></div>').join(''):'<div class="tree-placeholder">اتاقی ثبت نشده است</div>';
-        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small>'+(floorDone?'تأیید نهایی':'در انتظار جانمایی و تأیید اتاق‌ها')+'</small></div><div class="tree-rooms">'+roomHtml+'</div></div>';
+        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small>'+(f.planPlacementConfirmed===true?'جانمایی تأیید شده':'در انتظار جانمایی')+'</small></div><div class="tree-plan-row"><span>'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacementConfirmed===true?'اصلاح جانمایی':'جانمایی پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
       }).join('');
       return '<div class="tree-building"><div class="list-item building-list-item tree-row '+(buildingDone?'is-confirmed':'is-pending')+'" data-building="'+escapeBuildingText(b.id)+'"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(b.id)+' · '+escapeBuildingText(buildingUsageLabel(b.building_usage))+'</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div><div class="tree-floors">'+floorsHtml+'</div></div>';
     }).join(''):'<div class="tree-placeholder">ساختمانی برای این فضا ثبت نشده است</div>';
@@ -37,6 +37,7 @@ function refreshLists(){
   ll?.querySelectorAll('[data-delete-land]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('land',b.dataset.deleteLand);});
   sl?.querySelectorAll('[data-delete-space]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('space',b.dataset.deleteSpace);});
   sl?.querySelectorAll('[data-delete-building]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();confirmBuildingDelete(btn.dataset.deleteBuilding);});
+  sl?.querySelectorAll('[data-plan-place]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const [buildingId,floorKey]=btn.dataset.planPlace.split(':');beginFloorPlanPlacement(buildingId,floorKey);});
 }
 function deleteRecord(kind,id){const record=kind==='land'?lands.find(x=>x.id===id):spaces.find(x=>x.id===id);if(!record)return;if(kind==='land'){const linked=spaces.filter(sp=>(sp.landIds||[]).includes(id));if(linked.length){say('این زمین به فضای '+linked.map(x=>x.name).join('، ')+' مرتبط است؛ ابتدا آن فضا را حذف کنید.');return;}}show(`<h3>تأیید حذف</h3><p>آیا از حذف ${kind==='land'?'زمین':'فضا'} «${record.name}» مطمئن هستید؟ این اقدام قابل بازگشت نیست.</p><div class="row"><button id="confirmDeleteRecord" style="background:#b33">حذف</button><button id="cancelDeleteRecord">لغو</button></div>`);document.getElementById('cancelDeleteRecord').onclick=close;document.getElementById('confirmDeleteRecord').onclick=()=>{close();if(record.layer){if(typeof record.layer.eachLayer==='function')record.layer.eachLayer(l=>map.removeLayer(l));map.removeLayer(record.layer);}if(kind==='land')lands=lands.filter(x=>x.id!==id);else spaces=spaces.filter(x=>x.id!==id);activeRecordKeys.delete(kind+':'+id);refreshLists();say(`${kind==='land'?'زمین':'فضا'} حذف شد.`);};}
 function focusRecord(r){if(r?.layer){highlightRecordRows([r]);select(r.layer);if(r.layer.getBounds)map.fitBounds(r.layer.getBounds(),{padding:[40,40]});else if(r.layer.getLatLng)map.setView(r.layer.getLatLng(),Math.max(map.getZoom(),15));}}
@@ -211,7 +212,7 @@ function renderBuildingFilesStep(){
     const assigned=buildingDraft.files.find(x=>x.floorKey===f.key);
     return '<tr><td>'+escapeBuildingText(f.title)+' <small>('+(f.level>0?'+'+f.level:f.level)+')</small></td><td><input type="file" accept=".dxf,application/dxf" data-building-floor="'+f.key+'"><div class="floor-file-status" id="floorFileStatus-'+f.key+'">'+(assigned?'✓ '+escapeBuildingText(assigned.fileName)+' — '+assigned.polygonCount+' پلیگون شناسایی شد':'فایلی انتخاب نشده است.')+'</div></td></tr>';
   }).join('');
-  show('<h3>تخصیص فایل DXF به طبقات</h3><p>ساختمان: <b>'+escapeBuildingText(buildingDraft.name)+'</b></p><p class="hint">روش معمول: برای هر طبقه فایل مستقل انتخاب کنید. اگر فایل‌ها آماده‌اند، می‌توانید چند فایل را یکجا انتخاب کنید؛ برنامه آن‌ها را به ترتیب فهرست طبقات تخصیص می‌دهد و نتیجه را در همین جدول نشان می‌دهد.</p><label>انتخاب یکجای فایل‌ها <input id="buildingBatchDxfInput" type="file" accept=".dxf,application/dxf" multiple></label><div class="building-floor-table"><table><thead><tr><th>طبقه</th><th>فایل DXF</th></tr></thead><tbody>'+floorRows+'</tbody></table></div><p class="hint">حداکثر حجم هر فایل ۸ مگابایت است. فایل‌ها در حافظه موقت مرورگر نگهداری می‌شوند و با بارگذاری مجدد صفحه از بین می‌روند.</p><p id="buildingFileSummary" class="hint"></p><div class="row"><button id="buildingSave" disabled>ثبت ساختمان</button><button id="buildingBack" type="button">بازگشت</button><button id="buildingCancel" type="button">لغو</button></div>');
+  show('<h3>تخصیص فایل DXF به طبقات</h3><p>ساختمان: <b>'+escapeBuildingText(buildingDraft.name)+'</b></p><p class="hint">روش معمول: برای هر طبقه فایل مستقل انتخاب کنید. اگر فایل‌ها آماده‌اند، می‌توانید چند فایل را یکجا انتخاب کنید؛ برنامه آن‌ها را به ترتیب فهرست طبقات تخصیص می‌دهد و نتیجه را در همین جدول نشان می‌دهد.</p><label>واحد مختصات فایل‌های DXF <select id="buildingDxfUnit"><option value="1">متر</option><option value="0.01">سانتی‌متر</option><option value="0.001">میلی‌متر</option></select></label><label>انتخاب یکجای فایل‌ها <input id="buildingBatchDxfInput" type="file" accept=".dxf,application/dxf" multiple></label><div class="building-floor-table"><table><thead><tr><th>طبقه</th><th>فایل DXF</th></tr></thead><tbody>'+floorRows+'</tbody></table></div><p class="hint">حداکثر حجم هر فایل ۸ مگابایت است. فایل‌ها در حافظه موقت مرورگر نگهداری می‌شوند و با بارگذاری مجدد صفحه از بین می‌روند.</p><p id="buildingFileSummary" class="hint"></p><div class="row"><button id="buildingSave" disabled>ثبت ساختمان</button><button id="buildingBack" type="button">بازگشت</button><button id="buildingCancel" type="button">لغو</button></div>');
   async function validateAndAssign(file,floorKey){
     const statusEl=document.getElementById('floorFileStatus-'+floorKey);
     if(!file){buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);if(statusEl)statusEl.textContent='فایلی انتخاب نشده است.';updateBuildingFileSummary();return false;}
@@ -223,7 +224,7 @@ function renderBuildingFilesStep(){
     try{
       const rings=parseDxfBoundaries(await file.text());
       buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);
-      buildingDraft.files.push({floorKey,file,fileName:file.name,fileSize:file.size,lastModified:file.lastModified,signature,polygonCount:rings.length});
+      buildingDraft.files.push({floorKey,file,fileName:file.name,fileSize:file.size,lastModified:file.lastModified,signature,polygonCount:rings.length,rings,unit:Number(document.getElementById("buildingDxfUnit").value)});
       if(statusEl)statusEl.textContent='✓ '+file.name+' — '+rings.length+' پلیگون بسته شناسایی شد';
       updateBuildingFileSummary();return true;
     }catch(err){buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);if(statusEl)statusEl.textContent='خطا در بررسی: '+err.message;updateBuildingFileSummary();return false;}
@@ -266,3 +267,63 @@ function confirmBuildingDelete(id){
 }
 function refreshBuildingList(){refreshLists();}
 document.getElementById('addBuilding').onclick=document.getElementById('addBuildingSide').onclick=startBuildingRegistration;
+
+/* Interactive floor-plan placement */
+let activePlanPlacement=null;
+function findFloor(buildingId,floorKey){const b=buildings.find(x=>x.id===buildingId);return b?{building:b,floor:b.floors.find(f=>f.key===floorKey)}:null;}
+function beginFloorPlanPlacement(buildingId,floorKey){
+  const found=findFloor(buildingId,floorKey);if(!found||!Array.isArray(found.floor.rings)||!found.floor.rings.length){say('هندسه DXF این طبقه در دسترس نیست؛ فایل را دوباره تخصیص دهید.');return;}
+  if(activePlanPlacement)cancelFloorPlanPlacement();
+  const f=found.floor,all=f.rings.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+  activePlanPlacement={buildingId,floorKey,floor:f,unit:Number(f.unit)||1,rings:f.rings,center:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],origin:null,rotation:Number(f.planPlacement?.rotation)||0,ghost:null};
+  map.getContainer().style.cursor='crosshair';
+  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;
+  updateFloorPlanGhost(map.getCenter());
+  say('پلان '+f.title+' به نشانگر متصل شد؛ روی نقشه حرکت دهید. با Q/E یا دکمه‌ها زاویه را تنظیم و برای ثبت کلیک کنید.');
+}
+function floorPlanLatLngs(origin){
+  const p=activePlanPlacement;if(!p)return[];
+  const angle=p.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
+  return p.rings.map(ring=>ring.map(([x,y])=>{const dx=(x-p.center[0])*cos-(y-p.center[1])*sin,dy=(x-p.center[0])*sin+(y-p.center[1])*cos;return cadPointToLatLng([dx,dy],origin,p.unit);}));
+}
+function updateFloorPlanGhost(origin){
+  const p=activePlanPlacement;if(!p)return;
+  const rings=floorPlanLatLngs(origin);
+  if(p.ghost)map.removeLayer(p.ghost);
+  p.ghost=L.featureGroup(rings.map(points=>L.polygon(points,{color:'#7b3fb2',weight:2,dashArray:'6 4',fillOpacity:.08,interactive:false}))).addTo(map);
+  p.origin=origin;
+}
+function rotateFloorPlan(degrees){
+  if(!activePlanPlacement)return;
+  activePlanPlacement.rotation=(activePlanPlacement.rotation+degrees+360)%360;
+  updateFloorPlanGhost(activePlanPlacement.origin||map.getCenter());
+  say('زاویه پلان: '+activePlanPlacement.rotation+' درجه؛ برای ثبت روی نقشه کلیک کنید.');
+}
+function cancelFloorPlanPlacement(){
+  if(!activePlanPlacement)return;
+  if(activePlanPlacement.ghost)map.removeLayer(activePlanPlacement.ghost);
+  activePlanPlacement=null;map.getContainer().style.cursor='';
+  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
+  say('جانمایی پلان لغو شد.');
+}
+function commitFloorPlanPlacement(){
+  const p=activePlanPlacement;if(!p||!p.origin)return;
+  if(p.ghost)map.removeLayer(p.ghost);
+  if(p.floor.planLayer)map.removeLayer(p.floor.planLayer);
+  const polygons=floorPlanLatLngs(p.origin);
+  const permanent=L.featureGroup(polygons.map(points=>L.polygon(points,{color:'#2563a6',weight:2,fillColor:'#4b91c8',fillOpacity:.12}))).addTo(map);
+  p.floor.planLayer=permanent;
+  p.floor.planPlacement={origin:{lat:p.origin.lat,lng:p.origin.lng},rotation:p.rotation,unit:p.unit,center:p.center};
+  p.floor.planPlacementConfirmed=true;
+  activePlanPlacement=null;map.getContainer().style.cursor='';
+  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
+  refreshLists();map.fitBounds(permanent.getBounds(),{padding:[35,35]});
+  say('جانمایی '+p.floor.title+' ثبت و تأیید شد. برای تغییر محل یا زاویه، «اصلاح جانمایی» را انتخاب کنید.');
+}
+map.on('mousemove',e=>{if(activePlanPlacement)updateFloorPlanGhost(e.latlng);});
+map.on('click',()=>{if(activePlanPlacement)commitFloorPlanPlacement();});
+document.getElementById('rotatePlanLeft')?.addEventListener('click',()=>rotateFloorPlan(-5));
+document.getElementById('rotatePlanRight')?.addEventListener('click',()=>rotateFloorPlan(5));
+document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
+document.addEventListener('keydown',e=>{if(!activePlanPlacement)return;if(e.key.toLowerCase()==='q'){e.preventDefault();rotateFloorPlan(-5);}else if(e.key.toLowerCase()==='e'){e.preventDefault();rotateFloorPlan(5);}else if(e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
+
