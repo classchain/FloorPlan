@@ -367,13 +367,23 @@ function propagatePlacement(sourceBuilding,sourceFloor){
   removePlanLayer(f);
  });
 }
+function lockLandSpaceEditing(){
+ const locked=[];
+ [landGroup,spaceGroup].forEach(group=>group.eachLayer(layer=>{
+  const layers=typeof layer.eachLayer==='function'?(()=>{const a=[];layer.eachLayer(x=>a.push(x));return a;})():[layer];
+  layers.forEach(item=>{if(!item.pm)return;const wasEnabled=typeof item.pm.enabled==='function'&&item.pm.enabled();if(wasEnabled)item.pm.disable();locked.push({layer:item,wasEnabled});});
+ }));
+ if(map.pm){map.pm.disableGlobalEditMode?.();map.pm.disableGlobalDragMode?.();map.pm.disableGlobalRotateMode?.();}
+ return locked;
+}
+function restoreLandSpaceEditing(locked){(locked||[]).forEach(x=>{if(x.wasEnabled&&x.layer.pm&&!x.layer.pm.enabled())x.layer.pm.enable({snappable:snapOn});});}
 function beginFloorPlanPlacement(buildingId,floorKey){
  const found=findFloor(buildingId,floorKey);if(!found||!Array.isArray(found.floor.rings)||!found.floor.rings.length){say('هندسه DXF این طبقه در دسترس نیست؛ فایل را دوباره تخصیص دهید.');return;}
  if(activePlanPlacement)cancelFloorPlanPlacement();
  const f=found.floor,prior=f.planPlacement;
  if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
  hideAllFloorPlans();visiblePlanFloor=f;
- activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null,positioned:false,lastPointer:null};
+ activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null,positioned:false,lastPointer:null,lockedLayers:lockLandSpaceEditing()};
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;map.getContainer().style.cursor='crosshair';
  updateFloorPlanGhost(activePlanPlacement.pose);
  say('پلان '+f.title+' به نشانگر متصل است؛ حرکت ماوس محل تقریبی را تعیین می‌کند. کلیک اول محل را ثابت می‌کند؛ سپس Alt+حرکت برای جابه‌جایی و Alt+Shift+حرکت برای چرخش. کلیک دوم جانمایی اولیه را ثبت می‌کند.');
@@ -406,7 +416,7 @@ function adjustFloorPlanWithPointer(latlng,originalEvent){
 }
 function cancelFloorPlanPlacement(){
  if(!activePlanPlacement)return;
- activePlanPlacement.ghost?.svg.remove();activePlanPlacement=null;
+ activePlanPlacement.ghost?.svg.remove();restoreLandSpaceEditing(activePlanPlacement.lockedLayers);activePlanPlacement=null;
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
  map.getContainer().style.cursor='';
  say('جانمایی لغو شد؛ تغییرات ذخیره نشد.');
@@ -417,7 +427,7 @@ function commitFloorPlanPlacement(){
  const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation,provisional:true};
  p.floor.planPlacement=placement;p.floor.planPlacementConfirmed=false;
  hideAllFloorPlans();visiblePlanFloor=p.floor;renderFloorPlan(p.floor);propagatePlacement(p.building,p.floor);
- activePlanPlacement=null;const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
+ restoreLandSpaceEditing(p.lockedLayers);activePlanPlacement=null;const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
  map.getContainer().style.cursor='';refreshLists();
  say('جانمایی اولیه ثبت شد و فقط پلان همین طبقه نمایش داده می‌شود؛ موقعیت و زاویه به طبقات دیگر منتقل شد، بدون تأیید نهایی.');
 }
