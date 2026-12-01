@@ -28,3 +28,25 @@
 #buildingUsageList button{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:.5rem .6rem;border:0;border-radius:4px;background:#fff;color:#163638;text-align:start;white-space:normal}
 #buildingUsageList button:hover,#buildingUsageList button:focus-visible,#buildingUsageList button[aria-expanded=true]{background:#deefed;filter:none}
 #buildingUsageList [hidden]{display:none!important}
+
+/* Compact hierarchical sidebar */
+aside{padding:10px;width:300px;min-width:270px}
+aside h3{margin:12px 0 5px;padding-bottom:4px;border-bottom:1px solid #e5e9ec;font-size:14px}
+.sidebar-add-actions{display:flex;gap:5px;margin:0 0 9px}
+.sidebar-add-actions button{flex:1;min-width:0;padding:6px 5px;font-size:12px;white-space:nowrap}
+aside hr{border:0;border-top:1px solid #e7eaed;margin:10px 0}
+.empty-list,.tree-placeholder{padding:5px 7px;color:#89939b;font-size:11px}
+.tree-space{margin:3px 0 8px}
+.tree-space-heading{background:#f1f5f7;border-right:3px solid #6b8290;border-radius:4px;padding:6px;margin-bottom:3px}
+.tree-space-heading small,.building-list-item small{display:block;color:#697780;font-size:10px;font-weight:normal}
+.tree-buildings{padding-right:11px;border-right:1px solid #d9e0e4}
+.tree-building{margin:4px 0 7px}
+.tree-row{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 7px;margin:2px 0;border-radius:4px;font-size:11px;min-width:0}
+.tree-row small{font-size:10px;text-align:left}
+.tree-row.is-pending{background:#fff0f0;color:#9e2929;border-right:3px solid #d64a4a}
+.tree-row.is-confirmed{background:#eaf7ed;color:#216c36;border-right:3px solid #36a45a}
+.tree-building>.tree-row{font-size:12px}
+.tree-floors{padding-right:12px;border-right:1px solid #e0e5e8}
+.tree-rooms{padding-right:13px;border-right:1px dashed #d9e0e4;margin:2px 0 5px}
+.room-row{font-size:10px}
+.tree-placeholder{padding-right:8px}
