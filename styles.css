@@ -50,3 +50,6 @@ aside hr{border:0;border-top:1px solid #e7eaed;margin:10px 0}
 .tree-rooms{padding-right:13px;border-right:1px dashed #d9e0e4;margin:2px 0 5px}
 .room-row{font-size:10px}
 .tree-placeholder{padding-right:8px}
+
+/* Floor plan placement controls and sidebar plan actions */
+.tree-plan-row{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:4px 6px 5px 8px;margin:1px 0 3px 12px;background:#f7f5fa;border-right:2px solid #9b79b8;border-radius:3px;font-size:10px}.tree-plan-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.plan-place-button{padding:3px 6px;font-size:10px;white-space:nowrap;background:#665080;flex-shrink:0}.plan-placement-controls{margin-top:8px;padding:8px;background:#f4eff8;border:1px solid #d8cbe4;border-radius:6px}.plan-placement-controls>div{display:flex;gap:5px;margin:6px 0}.plan-placement-controls button{padding:5px 8px;font-size:11px}.plan-placement-controls small{display:block;color:#5d5365;font-size:10px;line-height:1.7}
