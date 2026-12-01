@@ -15,3 +15,16 @@
 .building-list-item small{display:block;color:#66737c;font-size:11px;font-weight:normal}
 
 .queue-file-meta{display:block;color:#66737c;font-size:11px;margin-top:3px}.building-floor-table select{width:100%;max-width:230px;padding:7px;border:1px solid #ccd3d8;border-radius:5px;background:#fff;font:inherit;font-size:12px}.building-floor-table td{overflow-wrap:anywhere}.building-floor-table td:last-child{white-space:nowrap}
+
+
+/* Building usage selector: cascading menu, matching Main-1 interaction. */
+.building-usage-menu{position:relative;width:fit-content;max-width:100%;margin:1rem 0}
+.building-usage-menu>summary{cursor:pointer;background:#126961;color:#fff;padding:.55rem .9rem;border-radius:.6rem;list-style:none}
+.building-usage-menu>summary::-webkit-details-marker{display:none}
+#buildingUsageList,.building-usage-branch{position:absolute;z-index:1100;background:#fff;border:1px solid #bccfce;border-radius:.6rem;box-shadow:0 .5rem 1.4rem #143d4022;padding:.2rem;width:min(13rem,41vw)}
+#buildingUsageList{inset-inline-start:0;top:100%}
+.building-usage-row{position:relative}
+.building-usage-branch{inset-inline-start:100%;top:0}
+#buildingUsageList button{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:.5rem .6rem;border:0;border-radius:4px;background:#fff;color:#163638;text-align:start;white-space:normal}
+#buildingUsageList button:hover,#buildingUsageList button:focus-visible,#buildingUsageList button[aria-expanded=true]{background:#deefed;filter:none}
+#buildingUsageList [hidden]{display:none!important}
