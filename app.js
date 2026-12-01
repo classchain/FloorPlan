@@ -319,7 +319,7 @@ function drawPlanLayer(f,ghost=false){
  item.group.setAttribute('opacity',ghost?'.72':'1');
  return item;
 }
-function removePlanLayer(f){const layer=planLayers.get(f);if(layer){map.removeLayer(layer);planLayers.delete(f);}}
+function removePlanLayer(f){const layer=planLayers.get(f);if(layer){layer.remove();planLayers.delete(f);}}
 function renderFloorPlan(f){
  removePlanLayer(f);if(!f?.planPlacement)return;
  const item=drawPlanLayer(f,false);if(!item)return;
