@@ -433,6 +433,6 @@ map.on('click',()=>{
  commitFloorPlanPlacement();
 });
 map.getContainer().addEventListener('mousedown',e=>{if(e.altKey&&activePlanPlacement)map.dragging.disable();});
-window.addEventListener('mouseup',()=>{if(activePlanPlacement&&map.dragging&&!map.dragging.enabled())map.dragging.enable();});
+window.addEventListener('mouseup',()=>{if(map.dragging&&!map.dragging.enabled())map.dragging.enable();});
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
 document.addEventListener('keydown',e=>{if(activePlanPlacement&&e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
