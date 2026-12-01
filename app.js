@@ -146,42 +146,40 @@ function renderBuildingDetailsStep(){
   document.getElementById('buildingCancel').onclick=()=>{buildingDraft=null;close();};
 }
 function renderBuildingFilesStep(){
-  const floorOptions=buildingDraft.floors.map(f=>'<option value="'+escapeBuildingText(f.key)+'">'+escapeBuildingText(f.title)+' ('+(f.level>0?'+'+f.level:f.level)+')</option>').join('');
-  const queueRows=buildingDraft.files.map(item=>'<tr><td>'+escapeBuildingText(item.fileName)+'<small class="queue-file-meta">'+(item.fileSize/1024).toFixed(1)+' KB · '+item.polygonCount+' پلیگون</small></td><td><select data-queue-assignment="'+escapeBuildingText(item.id)+'"><option value="">تخصیص‌نیافته</option>'+buildingDraft.floors.map(f=>'<option value="'+escapeBuildingText(f.key)+'" '+(item.assignedFloor===f.key?'selected':'')+'>'+escapeBuildingText(f.title)+' ('+(f.level>0?'+'+f.level:f.level)+')</option>').join('')+'</select></td><td><button type="button" class="delete-record" data-remove-queued-file="'+escapeBuildingText(item.id)+'" title="حذف فایل">×</button></td></tr>').join('');
-  show('<h3>صف بارگذاری و تخصیص DXF</h3><p>ساختمان: <b>'+escapeBuildingText(buildingDraft.name)+'</b></p><p class="hint">فایل‌های طبقات را یکجا انتخاب کنید. پس از بررسی، هر فایل را از ستون تخصیص به یک طبقه وصل کنید. هر طبقه باید دقیقاً یک فایل مستقل داشته باشد.</p><p class="hint">حداکثر حجم هر فایل ۸ مگابایت است. فایل‌ها فقط در حافظه موقت مرورگر نگهداری می‌شوند و با بارگذاری مجدد صفحه از بین می‌روند.</p><label>افزودن فایل‌های DXF <input id="buildingBatchDxfInput" type="file" accept=".dxf,application/dxf" multiple></label><div class="building-floor-table"><table><thead><tr><th>فایل‌های صف</th><th>طبقه مقصد</th><th></th></tr></thead><tbody id="buildingQueueBody">'+(queueRows||'<tr><td colspan="3">هنوز فایلی به صف اضافه نشده است.</td></tr>')+'</tbody></table></div><p id="buildingFileSummary" class="hint"></p><div class="row"><button id="buildingSave" disabled>ثبت ساختمان</button><button id="buildingBack" type="button">بازگشت</button><button id="buildingCancel" type="button">لغو</button></div>');
-  const batchInput=document.getElementById('buildingBatchDxfInput');
-  batchInput.onchange=async()=>{
-    const selectedFiles=Array.from(batchInput.files||[]);
-    for(const file of selectedFiles){
-      if(!/\\.dxf$/i.test(file.name)){say('فایل «'+file.name+'» اضافه نشد؛ فقط پسوند DXF مجاز است.');continue;}
-      if(file.size>8*1024*1024){say('فایل «'+file.name+'» اضافه نشد؛ حداکثر حجم مجاز ۸ مگابایت است.');continue;}
-      const signature=file.name+'|'+file.size+'|'+file.lastModified;
-      if(buildingDraft.files.some(item=>item.signature===signature)){say('فایل تکراری «'+file.name+'» دوباره به صف اضافه نشد.');continue;}
-      try{
-        const rings=parseDxfBoundaries(await file.text());
-        buildingDraft.files.push({id:'DXF-'+file.lastModified+'-'+file.size+'-'+buildingDraft.files.length,signature,file,fileName:file.name,fileSize:file.size,polygonCount:rings.length,assignedFloor:''});
-      }catch(err){say('فایل «'+file.name+'» معتبر نیست: '+err.message);}
-    }
-    renderBuildingFilesStep();
+  const floorRows=buildingDraft.floors.map(f=>{
+    const assigned=buildingDraft.files.find(x=>x.floorKey===f.key);
+    return '<tr><td>'+escapeBuildingText(f.title)+' <small>('+(f.level>0?'+'+f.level:f.level)+')</small></td><td><input type="file" accept=".dxf,application/dxf" data-building-floor="'+f.key+'"><div class="floor-file-status" id="floorFileStatus-'+f.key+'">'+(assigned?'✓ '+escapeBuildingText(assigned.fileName)+' — '+assigned.polygonCount+' پلیگون شناسایی شد':'فایلی انتخاب نشده است.')+'</div></td></tr>';
+  }).join('');
+  show('<h3>تخصیص فایل DXF به طبقات</h3><p>ساختمان: <b>'+escapeBuildingText(buildingDraft.name)+'</b></p><p class="hint">روش معمول: برای هر طبقه فایل مستقل انتخاب کنید. اگر فایل‌ها آماده‌اند، می‌توانید چند فایل را یکجا انتخاب کنید؛ برنامه آن‌ها را به ترتیب فهرست طبقات تخصیص می‌دهد و نتیجه را در همین جدول نشان می‌دهد.</p><label>انتخاب یکجای فایل‌ها <input id="buildingBatchDxfInput" type="file" accept=".dxf,application/dxf" multiple></label><div class="building-floor-table"><table><thead><tr><th>طبقه</th><th>فایل DXF</th></tr></thead><tbody>'+floorRows+'</tbody></table></div><p class="hint">حداکثر حجم هر فایل ۸ مگابایت است. فایل‌ها در حافظه موقت مرورگر نگهداری می‌شوند و با بارگذاری مجدد صفحه از بین می‌روند.</p><p id="buildingFileSummary" class="hint"></p><div class="row"><button id="buildingSave" disabled>ثبت ساختمان</button><button id="buildingBack" type="button">بازگشت</button><button id="buildingCancel" type="button">لغو</button></div>');
+  async function validateAndAssign(file,floorKey){
+    const statusEl=document.getElementById('floorFileStatus-'+floorKey);
+    if(!file){buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);if(statusEl)statusEl.textContent='فایلی انتخاب نشده است.';updateBuildingFileSummary();return false;}
+    if(!/\.dxf$/i.test(file.name)){if(statusEl)statusEl.textContent='فقط فایل با پسوند DXF مجاز است.';say('فایل '+file.name+' پسوند DXF ندارد.');return false;}
+    if(file.size>8*1024*1024){if(statusEl)statusEl.textContent='حداکثر حجم مجاز هر فایل ۸ مگابایت است.';say('حجم فایل '+file.name+' بیش از ۸ مگابایت است.');return false;}
+    const signature=file.name+'|'+file.size+'|'+file.lastModified;
+    if(buildingDraft.files.some(x=>x.signature===signature&&x.floorKey!==floorKey)){if(statusEl)statusEl.textContent='این فایل قبلاً به طبقه دیگری تخصیص یافته است.';say('فایل تکراری به دو طبقه تخصیص داده نمی‌شود.');return false;}
+    if(statusEl)statusEl.textContent='در حال بررسی فایل…';
+    try{
+      const rings=parseDxfBoundaries(await file.text());
+      buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);
+      buildingDraft.files.push({floorKey,file,fileName:file.name,fileSize:file.size,lastModified:file.lastModified,signature,polygonCount:rings.length});
+      if(statusEl)statusEl.textContent='✓ '+file.name+' — '+rings.length+' پلیگون بسته شناسایی شد';
+      updateBuildingFileSummary();return true;
+    }catch(err){buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);if(statusEl)statusEl.textContent='خطا در بررسی: '+err.message;updateBuildingFileSummary();return false;}
+  }
+  content.querySelectorAll('[data-building-floor]').forEach(input=>input.onchange=async()=>{
+    const file=input.files&&input.files[0];
+    await validateAndAssign(file,input.dataset.buildingFloor);
+    input.value='';
+  });
+  document.getElementById('buildingBatchDxfInput').onchange=async e=>{
+    const files=Array.from(e.target.files||[]);
+    const emptyFloors=buildingDraft.floors.filter(f=>!buildingDraft.files.some(x=>x.floorKey===f.key));
+    if(files.length>emptyFloors.length){say('تعداد فایل‌ها از تعداد طبقات بدون فایل بیشتر است؛ فایل‌های اضافه نادیده گرفته می‌شوند.');}
+    for(let i=0;i<Math.min(files.length,emptyFloors.length);i++)await validateAndAssign(files[i],emptyFloors[i].key);
+    e.target.value='';
     updateBuildingFileSummary();
   };
-  content.querySelectorAll('[data-queue-assignment]').forEach(selectEl=>selectEl.onchange=()=>{
-    const item=buildingDraft.files.find(x=>x.id===selectEl.dataset.queueAssignment);
-    if(!item)return;
-    const target=selectEl.value;
-    if(target&&buildingDraft.files.some(x=>x!==item&&x.assignedFloor===target)){
-      say('برای هر طبقه فقط یک فایل می‌توان تخصیص داد.');
-      renderBuildingFilesStep();
-      return;
-    }
-    item.assignedFloor=target;
-    updateBuildingFileSummary();
-  });
-  content.querySelectorAll('[data-remove-queued-file]').forEach(button=>button.onclick=()=>{
-    buildingDraft.files=buildingDraft.files.filter(x=>x.id!==button.dataset.removeQueuedFile);
-    renderBuildingFilesStep();
-    updateBuildingFileSummary();
-  });
   document.getElementById('buildingSave').onclick=saveBuildingRegistration;
   document.getElementById('buildingBack').onclick=()=>renderBuildingDetailsStep();
   document.getElementById('buildingCancel').onclick=()=>{buildingDraft=null;close();};
@@ -189,15 +187,14 @@ function renderBuildingFilesStep(){
 }
 function updateBuildingFileSummary(){
   if(!buildingDraft)return;
-  const assigned=new Set(buildingDraft.files.map(x=>x.assignedFloor).filter(Boolean));
-  const count=assigned.size,total=buildingDraft.floors.length;
+  const count=buildingDraft.files.length,total=buildingDraft.floors.length;
   const summary=document.getElementById('buildingFileSummary'),save=document.getElementById('buildingSave');
-  if(summary)summary.textContent='فایل‌های معتبر در صف: '+buildingDraft.files.length+' · طبقات دارای فایل: '+count+' از '+total;
-  if(save)save.disabled=count!==total||buildingDraft.files.length!==total||buildingDraft.files.some(x=>!x.assignedFloor);
+  if(summary)summary.textContent='فایل‌های معتبر تخصیص‌یافته: '+count+' از '+total;
+  if(save)save.disabled=count!==total||buildingDraft.floors.some(f=>!buildingDraft.files.some(x=>x.floorKey===f.key));
 }
 function saveBuildingRegistration(){
-  if(!buildingDraft||buildingDraft.floors.some(f=>!buildingDraft.files.some(x=>x.assignedFloor===f.key))||buildingDraft.files.length!==buildingDraft.floors.length||buildingDraft.files.some(x=>!x.assignedFloor)){say('برای هر طبقه دقیقاً یک فایل DXF معتبر تخصیص دهید و فایل اضافه یا تخصیص‌نیافته باقی نگذارید.');return;}
-  const record={id:'B'+(buildings.length+1),name:buildingDraft.name,spaceId:buildingDraft.spaceId,aboveGroundCount:buildingDraft.aboveGroundCount,basementCount:buildingDraft.basementCount,floors:buildingDraft.floors.map(f=>({...f,...buildingDraft.files.find(x=>x.assignedFloor===f.key)}))};
+  if(!buildingDraft||buildingDraft.files.length!==buildingDraft.floors.length||buildingDraft.floors.some(f=>!buildingDraft.files.some(x=>x.floorKey===f.key))){say('برای تمام طبقات باید دقیقاً یک فایل DXF معتبر انتخاب شود.');return;}
+  const record={id:'B'+(buildings.length+1),name:buildingDraft.name,spaceId:buildingDraft.spaceId,aboveGroundCount:buildingDraft.aboveGroundCount,basementCount:buildingDraft.basementCount,floors:buildingDraft.floors.map(f=>({...f,...buildingDraft.files.find(x=>x.floorKey===f.key)}))};
   buildings.push(record);buildingDraft=null;close();refreshBuildingList();say('اطلاعات ساختمان و تطبیق فایل‌های طبقات ثبت شد. هندسه‌ها هنوز وارد نقشه نشده‌اند.');
 }
 function refreshBuildingList(){
