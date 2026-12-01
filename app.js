@@ -329,6 +329,7 @@ function showFloorPlan(buildingId,floorKey){
  const found=findFloor(buildingId,floorKey);if(!found||!found.floor.rings?.length){say('هندسه DXF این طبقه در دسترس نیست.');return;}
  if(activePlanPlacement)cancelFloorPlanPlacement();
  hideAllFloorPlans();const f=found.floor;visiblePlanFloor=f;
+ if(!f.planPlacement)f.planPlacement={lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0,provisional:true};
  if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
  const item=drawPlanLayer(f,false);if(item)planLayers.set(f,{...item,remove:()=>item.svg.remove()});
  say('پلان '+f.title+' نمایش داده شد؛ سایر پلان‌های ساختمان پنهان هستند.');
@@ -431,5 +432,7 @@ map.on('click',()=>{
  if(!p.positioned){p.positioned=true;p.lastPointer=null;say('محل تقریبی ثبت شد. برای اصلاح، Alt را نگه دارید و ماوس را حرکت دهید؛ برای چرخش Alt+Shift. کلیک بعدی جانمایی اولیه را ثبت می‌کند.');return;}
  commitFloorPlanPlacement();
 });
+map.getContainer().addEventListener('mousedown',e=>{if(e.altKey&&activePlanPlacement)map.dragging.disable();});
+window.addEventListener('mouseup',()=>{if(activePlanPlacement&&map.dragging&&!map.dragging.enabled())map.dragging.enable();});
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
 document.addEventListener('keydown',e=>{if(activePlanPlacement&&e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
