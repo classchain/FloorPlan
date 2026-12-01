@@ -274,8 +274,10 @@ let activePlanPlacement=null;
 const planLayers=new Map();
 function findFloor(buildingId,floorKey){const b=buildings.find(x=>x.id===buildingId);return b?{building:b,floor:b.floors.find(f=>f.key===floorKey)}:null;}
 function floorCadCenter(f){
- const pts=(f.rings||[]).flat();const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
- return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];
+ const rings=Array.isArray(f.rings)?f.rings:[];let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const ring of rings)for(const point of ring){if(!Array.isArray(point)||point.length<2)continue;const x=Number(point[0]),y=Number(point[1]);if(!Number.isFinite(x)||!Number.isFinite(y))continue;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+ if(!Number.isFinite(minX))throw new Error('هندسه DXF معتبر نیست یا پلیگون بسته ندارد.');
+ return [(minX+maxX)/2,(minY+maxY)/2];
 }
 function mapWorld(g,z=0){const n=256*2**z;return [(g.lon+180)/360*n,(1-Math.asinh(Math.tan(g.lat*RAD))/Math.PI)/2*n];}
 function mapInverse(x,y,n){return [((x/n*360)%360+360)%360-180,Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/RAD];}
@@ -295,7 +297,7 @@ function makePlanGeometry(f){
 function makePlanSvg(f,ghost=false){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),g=document.createElementNS(ns,'g');
  svg.setAttribute('class','floor-plan-overlay'+(ghost?' floor-plan-ghost':''));
- svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none';
+ svg.setAttribute('aria-hidden','true');svg.setAttribute('width','1');svg.setAttribute('height','1');svg.style.cssText='position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none';
  const geometry=makePlanGeometry(f);
  geometry.forEach((points,index)=>{
   if(points.length<3)return;
@@ -365,7 +367,7 @@ function beginFloorPlanPlacement(buildingId,floorKey){
 }
 function drawActiveGhost(pose){
  const p=activePlanPlacement;if(!p)return;
- if(p.ghost)p.ghost.remove();
+ if(p.ghost?.svg)p.ghost.svg.remove();
  const f=p.floor,temporary={...f,planPlacement:{...pose,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1}};
  p.ghost=drawPlanLayer(temporary,true);p.ghostPose=pose;
 }
