@@ -432,7 +432,22 @@ map.on('click',()=>{
  if(!p.positioned){p.positioned=true;p.lastPointer=null;say('محل تقریبی ثبت شد. برای اصلاح، Alt را نگه دارید و ماوس را حرکت دهید؛ برای چرخش Alt+Shift. کلیک بعدی جانمایی اولیه را ثبت می‌کند.');return;}
  commitFloorPlanPlacement();
 });
-map.getContainer().addEventListener('mousedown',e=>{if(e.altKey&&activePlanPlacement)map.dragging.disable();});
+const placementGestureContainer=map.getContainer();
+placementGestureContainer.addEventListener('mousedown',e=>{
+ if(!activePlanPlacement||!activePlanPlacement.positioned||!e.altKey)return;
+ e.preventDefault();e.stopPropagation();
+ map.dragging.disable();
+},{capture:true});
+placementGestureContainer.addEventListener('mousemove',e=>{
+ if(!activePlanPlacement||!activePlanPlacement.positioned||!e.altKey)return;
+ e.preventDefault();e.stopPropagation();
+ const ll=map.mouseEventToLatLng(e);
+ adjustFloorPlanWithPointer(ll,e);
+},{capture:true});
+placementGestureContainer.addEventListener('mouseup',e=>{
+ if(activePlanPlacement&&e.altKey){e.preventDefault();e.stopPropagation();}
+ if(map.dragging&&!map.dragging.enabled())map.dragging.enable();
+},{capture:true});
 window.addEventListener('mouseup',()=>{if(map.dragging&&!map.dragging.enabled())map.dragging.enable();});
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
 document.addEventListener('keydown',e=>{if(activePlanPlacement&&e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
