@@ -268,57 +268,135 @@ function confirmBuildingDelete(id){
 function refreshBuildingList(){refreshLists();}
 document.getElementById('addBuilding').onclick=document.getElementById('addBuildingSide').onclick=startBuildingRegistration;
 
-/* Interactive floor-plan placement */
+/* Floor-plan placement: SVG overlay and shared, provisional floor alignment (adapted from Main-1). */
+const EARTH_CIRCUMFERENCE=40075016.68557849, RAD=Math.PI/180;
 let activePlanPlacement=null;
+const planLayers=new Map();
 function findFloor(buildingId,floorKey){const b=buildings.find(x=>x.id===buildingId);return b?{building:b,floor:b.floors.find(f=>f.key===floorKey)}:null;}
+function floorCadCenter(f){
+ const pts=(f.rings||[]).flat();const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];
+}
+function mapWorld(g,z=0){const n=256*2**z;return [(g.lon+180)/360*n,(1-Math.asinh(Math.tan(g.lat*RAD))/Math.PI)/2*n];}
+function mapInverse(x,y,n){return [((x/n*360)%360+360)%360-180,Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/RAD];}
+function cadOffsetPixels(pt,g,z){
+ const angle=g.clockwise_deg*RAD,x=pt[0]-g.cad_center[0],y=pt[1]-g.cad_center[1];
+ const k=g.meters_per_unit*256*2**z/(EARTH_CIRCUMFERENCE*Math.cos(g.lat*RAD));
+ return [k*(x*Math.cos(angle)+y*Math.sin(angle)),k*(x*Math.sin(angle)-y*Math.cos(angle))];
+}
+function cadToGeographic(pt,g){
+ const w=mapWorld(g,0),d=cadOffsetPixels(pt,g,0),ll=mapInverse(w[0]+d[0],w[1]+d[1],256);
+ return {lat:ll[1],lon:ll[0]};
+}
+function makePlanGeometry(f){
+ const center=f.planPlacement?.cad_center||floorCadCenter(f);
+ return (f.rings||[]).map(ring=>ring.map(([x,y])=>[x-center[0],center[1]-y]));
+}
+function makePlanSvg(f,ghost=false){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),g=document.createElementNS(ns,'g');
+ svg.setAttribute('class','floor-plan-overlay'+(ghost?' floor-plan-ghost':''));
+ svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none';
+ const geometry=makePlanGeometry(f);
+ geometry.forEach((points,index)=>{
+  if(points.length<3)return;
+  const poly=document.createElementNS(ns,'polygon');
+  poly.setAttribute('points',points.map(p=>p[0]+','+p[1]).join(' '));
+  poly.setAttribute('fill',ghost?'#9b59b633':'#2878b522');
+  poly.setAttribute('stroke',ghost?'#8e44ad':'#1769aa');
+  poly.setAttribute('stroke-width',index===0?'2.5':'1.5');
+  poly.setAttribute('vector-effect','non-scaling-stroke');
+  g.append(poly);
+ });
+ svg.append(g);map.getPanes().overlayPane.append(svg);return {svg,group:g};
+}
+function drawPlanLayer(f,ghost=false){
+ if(!f.planPlacement)return null;
+ const item=makePlanSvg(f,ghost),p=f.planPlacement,z=map.getZoom();
+ const k=p.meters_per_unit*map.options.crs.scale(z)/(EARTH_CIRCUMFERENCE*Math.cos(p.lat*RAD));
+ const origin=map.latLngToLayerPoint([p.lat,p.lon]),[dx,dy]=cadOffsetPixels(p.cad_center,p,z);
+ L.DomUtil.setPosition(item.svg,origin);
+ item.group.setAttribute('transform','translate('+dx+' '+dy+') rotate('+p.clockwise_deg+') scale('+k+')');
+ item.group.setAttribute('opacity',ghost?'.72':'1');
+ return item;
+}
+function removePlanLayer(f){const layer=planLayers.get(f);if(layer){map.removeLayer(layer);planLayers.delete(f);}}
+function renderFloorPlan(f){
+ removePlanLayer(f);if(!f?.planPlacement)return;
+ const item=drawPlanLayer(f,false);if(!item)return;
+ const layer=L.layerGroup();layer.addLayer({ _leaflet_id:L.Util.stamp(item.svg), addTo(){}, remove(){item.svg.remove();}, on(){}, off(){} });
+ // Keep SVG lifecycle explicit; it is repositioned on map view changes.
+ planLayers.set(f,{...item,remove:()=>item.svg.remove()});
+}
+function redrawAllFloorPlans(){
+ for(const [f,item] of planLayers){item.remove();planLayers.delete(f);}
+ buildings.forEach(b=>b.floors.forEach(f=>{if(f.planPlacement)renderFloorPlan(f);}));
+}
+function updateAllPlanOverlays(){
+ for(const [f,item] of planLayers){
+  const p=f.planPlacement,z=map.getZoom(),k=p.meters_per_unit*map.options.crs.scale(z)/(EARTH_CIRCUMFERENCE*Math.cos(p.lat*RAD));
+  const origin=map.latLngToLayerPoint([p.lat,p.lon]),[dx,dy]=cadOffsetPixels(p.cad_center,p,z);
+  L.DomUtil.setPosition(item.svg,origin);item.group.setAttribute('transform','translate('+dx+' '+dy+') rotate('+p.clockwise_deg+') scale('+k+')');
+ }
+ if(activePlanPlacement?.ghost){const p=activePlanPlacement.ghostPose;if(p)drawActiveGhost(p);}
+}
+map.on('zoom viewreset moveend',updateAllPlanOverlays);
+function inheritedPlacement(sourceFloor,targetFloor){
+ const src=sourceFloor.planPlacement;if(!src)return null;
+ const ratio=Number(targetFloor.unit||1)/Number(src.meters_per_unit||1),targetCenter=floorCadCenter(targetFloor);
+ const equivalent=targetCenter.map(v=>v*ratio),ll=cadToGeographic(equivalent,src);
+ return {lat:ll.lat,lon:ll.lon,cad_center:targetCenter,meters_per_unit:Number(targetFloor.unit)||1,clockwise_deg:src.clockwise_deg,inheritedFrom:sourceFloor.key,provisional:true};
+}
+function propagatePlacement(sourceBuilding,sourceFloor){
+ sourceBuilding.floors.forEach(f=>{
+  if(f===sourceFloor)return;
+  f.planPlacement=inheritedPlacement(sourceFloor,f);
+  f.planPlacementConfirmed=false;
+  renderFloorPlan(f);
+ });
+}
 function beginFloorPlanPlacement(buildingId,floorKey){
-  const found=findFloor(buildingId,floorKey);if(!found||!Array.isArray(found.floor.rings)||!found.floor.rings.length){say('هندسه DXF این طبقه در دسترس نیست؛ فایل را دوباره تخصیص دهید.');return;}
-  if(activePlanPlacement)cancelFloorPlanPlacement();
-  const f=found.floor,all=f.rings.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
-  activePlanPlacement={buildingId,floorKey,floor:f,unit:Number(f.unit)||1,rings:f.rings,center:[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2],origin:null,rotation:Number(f.planPlacement?.rotation)||0,ghost:null};
-  map.getContainer().style.cursor='crosshair';
-  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;
-  updateFloorPlanGhost(map.getCenter());
-  say('پلان '+f.title+' به نشانگر متصل شد؛ روی نقشه حرکت دهید. با Q/E یا دکمه‌ها زاویه را تنظیم و برای ثبت کلیک کنید.');
+ const found=findFloor(buildingId,floorKey);if(!found||!Array.isArray(found.floor.rings)||!found.floor.rings.length){say('هندسه DXF این طبقه در دسترس نیست؛ فایل را دوباره تخصیص دهید.');return;}
+ if(activePlanPlacement)cancelFloorPlanPlacement();
+ const f=found.floor,prior=f.planPlacement;
+ activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null};
+ const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;
+ updateFloorPlanGhost(activePlanPlacement.pose);
+ say('پلان '+f.title+' به نشانگر متصل شد. محل را با حرکت ماوس و زاویه را با Q/E یا دکمه‌ها تنظیم کنید؛ کلیک فقط جانمایی اولیه را ثبت می‌کند، نه تأیید نهایی.');
 }
-function floorPlanLatLngs(origin){
-  const p=activePlanPlacement;if(!p)return[];
-  const angle=p.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
-  return p.rings.map(ring=>ring.map(([x,y])=>{const dx=(x-p.center[0])*cos-(y-p.center[1])*sin,dy=(x-p.center[0])*sin+(y-p.center[1])*cos;return cadPointToLatLng([dx,dy],origin,p.unit);}));
+function drawActiveGhost(pose){
+ const p=activePlanPlacement;if(!p)return;
+ if(p.ghost)p.ghost.remove();
+ const f=p.floor,temporary={...f,planPlacement:{...pose,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1}};
+ p.ghost=drawPlanLayer(temporary,true);p.ghostPose=pose;
 }
-function updateFloorPlanGhost(origin){
-  const p=activePlanPlacement;if(!p)return;
-  const rings=floorPlanLatLngs(origin);
-  if(p.ghost)map.removeLayer(p.ghost);
-  p.ghost=L.featureGroup(rings.map(points=>L.polygon(points,{color:'#7b3fb2',weight:2,dashArray:'6 4',fillOpacity:.08,interactive:false}))).addTo(map);
-  p.origin=origin;
+function updateFloorPlanGhost(latlng){
+ const p=activePlanPlacement;if(!p)return;
+ const pose={lat:latlng.lat,lon:L.Util.wrapNum(latlng.lng,[-180,180],true),cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation};
+ drawActiveGhost(pose);
 }
 function rotateFloorPlan(degrees){
-  if(!activePlanPlacement)return;
-  activePlanPlacement.rotation=(activePlanPlacement.rotation+degrees+360)%360;
-  updateFloorPlanGhost(activePlanPlacement.origin||map.getCenter());
-  say('زاویه پلان: '+activePlanPlacement.rotation+' درجه؛ برای ثبت روی نقشه کلیک کنید.');
+ if(!activePlanPlacement)return;
+ activePlanPlacement.rotation=(activePlanPlacement.rotation+degrees+360)%360;
+ const pose={...(activePlanPlacement.ghostPose||activePlanPlacement.pose),clockwise_deg:activePlanPlacement.rotation};
+ drawActiveGhost(pose);
+ say('زاویه پلان: '+activePlanPlacement.rotation+' درجه؛ کلیک روی نقشه برای ثبت جانمایی اولیه.');
 }
 function cancelFloorPlanPlacement(){
-  if(!activePlanPlacement)return;
-  if(activePlanPlacement.ghost)map.removeLayer(activePlanPlacement.ghost);
-  activePlanPlacement=null;map.getContainer().style.cursor='';
-  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
-  say('جانمایی پلان لغو شد.');
+ if(!activePlanPlacement)return;
+ activePlanPlacement.ghost?.svg.remove();activePlanPlacement=null;
+ const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
+ map.getContainer().style.cursor='';
+ say('جانمایی لغو شد؛ تغییرات ذخیره نشد.');
 }
 function commitFloorPlanPlacement(){
-  const p=activePlanPlacement;if(!p||!p.origin)return;
-  if(p.ghost)map.removeLayer(p.ghost);
-  if(p.floor.planLayer)map.removeLayer(p.floor.planLayer);
-  const polygons=floorPlanLatLngs(p.origin);
-  const permanent=L.featureGroup(polygons.map(points=>L.polygon(points,{color:'#2563a6',weight:2,fillColor:'#4b91c8',fillOpacity:.12}))).addTo(map);
-  p.floor.planLayer=permanent;
-  p.floor.planPlacement={origin:{lat:p.origin.lat,lng:p.origin.lng},rotation:p.rotation,unit:p.unit,center:p.center};
-  p.floor.planPlacementConfirmed=true;
-  activePlanPlacement=null;map.getContainer().style.cursor='';
-  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
-  refreshLists();map.fitBounds(permanent.getBounds(),{padding:[35,35]});
-  say('جانمایی '+p.floor.title+' ثبت و تأیید شد. برای تغییر محل یا زاویه، «اصلاح جانمایی» را انتخاب کنید.');
+ const p=activePlanPlacement;if(!p?.ghostPose)return;
+ p.ghost?.svg.remove();
+ const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation};
+ p.floor.planPlacement=placement;p.floor.planPlacementConfirmed=false;
+ renderFloorPlan(p.floor);propagatePlacement(p.building,p.floor);
+ activePlanPlacement=null;const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
+ map.getContainer().style.cursor='';refreshLists();
+ say('جانمایی اولیه ثبت شد و به سایر طبقات منتقل شد. این جانمایی‌ها موقت‌اند و هیچ طبقه‌ای تأیید نهایی نشده است.');
 }
 map.on('mousemove',e=>{if(activePlanPlacement)updateFloorPlanGhost(e.latlng);});
 map.on('click',()=>{if(activePlanPlacement)commitFloorPlanPlacement();});
@@ -326,4 +404,3 @@ document.getElementById('rotatePlanLeft')?.addEventListener('click',()=>rotateFl
 document.getElementById('rotatePlanRight')?.addEventListener('click',()=>rotateFloorPlan(5));
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
 document.addEventListener('keydown',e=>{if(!activePlanPlacement)return;if(e.key.toLowerCase()==='q'){e.preventDefault();rotateFloorPlan(-5);}else if(e.key.toLowerCase()==='e'){e.preventDefault();rotateFloorPlan(5);}else if(e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
-
