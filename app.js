@@ -26,7 +26,7 @@ function refreshLists(){
         const rooms=Array.isArray(f.rooms)?f.rooms:[];
         const floorDone=f.planPlacementConfirmed===true&&rooms.length>0&&rooms.every(r=>r.usageConfirmed===true);
         const roomHtml=rooms.length?rooms.map(r=>'<div class="tree-row room-row '+(r.usageConfirmed===true?'is-confirmed':'is-pending')+'" data-room="'+escapeBuildingText(r.id||'')+'"><span>اتاق '+escapeBuildingText(r.name||r.id||'بدون شناسه')+'</span><small>'+(r.usageConfirmed===true?'تأیید کاربری':'در انتظار تأیید کاربری')+'</small></div>').join(''):'<div class="tree-placeholder">اتاقی ثبت نشده است</div>';
-        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small>'+(f.planPlacementConfirmed===true?'جانمایی نهایی شده':(f.planPlacement?'جانمایی اولیه ـ نیازمند بررسی':'در انتظار جانمایی'))+'</small></div><div class="tree-plan-row"><span class="plan-file-name" role="button" tabindex="0" data-plan-show="'+escapeBuildingText(b.id+':'+f.key)+'" title="نمایش پلان این طبقه">'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacement?'جانمایی اولیه':'جانمایی پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
+        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small class="'+(f.planPlacementConfirmed?'placement-ok':'')+'">'+(f.planPlacementConfirmed?'تأیید جانمایی':'در انتظار جانمایی')+'</small></div><div class="tree-plan-row"><span class="plan-file-name" role="button" tabindex="0" data-plan-show="'+escapeBuildingText(b.id+':'+f.key)+'" title="نمایش پلان این طبقه">'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacementConfirmed?'ویرایش جانمایی':'جانمایی اولیه پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
       }).join('');
       return '<div class="tree-building"><div class="list-item building-list-item tree-row '+(buildingDone?'is-confirmed':'is-pending')+'" data-building="'+escapeBuildingText(b.id)+'"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(b.id)+' · '+escapeBuildingText(buildingUsageLabel(b.building_usage))+'</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div><div class="tree-floors">'+floorsHtml+'</div></div>';
     }).join(''):'<div class="tree-placeholder">ساختمانی برای این فضا ثبت نشده است</div>';
@@ -223,9 +223,11 @@ function renderBuildingFilesStep(){
     if(buildingDraft.files.some(x=>x.signature===signature&&x.floorKey!==floorKey)){if(statusEl)statusEl.textContent='این فایل قبلاً به طبقه دیگری تخصیص یافته است.';say('فایل تکراری به دو طبقه تخصیص داده نمی‌شود.');return false;}
     if(statusEl)statusEl.textContent='در حال بررسی فایل…';
     try{
-      const rings=parseDxfBoundaries(await file.text());
+      const {rings,paths}=parseDxfGeometry(await file.text());
+      const footprint=suggestedFootprint(rings);
+      if(footprint<0)throw new Error('زیربنای بسته با مساحت مثبت پیدا نشد.');
       buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);
-      buildingDraft.files.push({floorKey,file,fileName:file.name,fileSize:file.size,lastModified:file.lastModified,signature,polygonCount:rings.length,rings,unit:Number(document.getElementById("buildingDxfUnit").value)});
+      buildingDraft.files.push({floorKey,file,fileName:file.name,fileSize:file.size,lastModified:file.lastModified,signature,polygonCount:rings.length,rings,paths,footprint,unit:Number(document.getElementById("buildingDxfUnit").value)});
       if(statusEl)statusEl.textContent='✓ '+file.name+' — '+rings.length+' پلیگون بسته شناسایی شد';
       updateBuildingFileSummary();return true;
     }catch(err){buildingDraft.files=buildingDraft.files.filter(x=>x.floorKey!==floorKey);if(statusEl)statusEl.textContent='خطا در بررسی: '+err.message;updateBuildingFileSummary();return false;}
@@ -264,12 +266,12 @@ function confirmBuildingDelete(id){
   const b=buildings.find(x=>x.id===id);if(!b)return;
   show('<h3>حذف ساختمان</h3><p>اطلاعات ساختمان «'+escapeBuildingText(b.name)+'» و ارجاع فایل‌های آن حذف شود؟</p><div class="row"><button id="confirmBuildingDelete">حذف</button><button id="cancelBuildingDelete">انصراف</button></div>');
   document.getElementById('cancelBuildingDelete').onclick=close;
-  document.getElementById('confirmBuildingDelete').onclick=()=>{b.floors.forEach(f=>removePlanLayer(f));if(activePlanPlacement?.buildingId===b.id)cancelFloorPlanPlacement();buildings=buildings.filter(x=>x.id!==b.id);close();refreshLists();say('اطلاعات ساختمان حذف شد.');};
+  document.getElementById('confirmBuildingDelete').onclick=()=>{b.floors.forEach(f=>removePlanLayer(f));if(activePlanPlacement?.buildingId===b.id)cancelFloorPlanPlacement();b.floors.forEach(f=>removePlanLayer(f));buildings=buildings.filter(x=>x.id!==b.id);close();refreshLists();say('اطلاعات ساختمان حذف شد.');};
 }
 function refreshBuildingList(){refreshLists();}
 document.getElementById('addBuilding').onclick=document.getElementById('addBuildingSide').onclick=startBuildingRegistration;
 
-/* Floor-plan placement: SVG overlay and shared, provisional floor alignment (adapted from Main-1). */
+/* Floor-plan placement: one independent pose per floor. */
 const EARTH_CIRCUMFERENCE=40075016.68557849, RAD=Math.PI/180;
 let activePlanPlacement=null;
 const planLayers=new Map();
@@ -293,20 +295,23 @@ function cadToGeographic(pt,g){
 }
 function makePlanGeometry(f){
  const center=f.planPlacement?.cad_center||floorCadCenter(f);
- return (f.rings||[]).map(ring=>ring.map(([x,y])=>[x-center[0],center[1]-y]));
+ return [...f.rings,...(f.paths||[])].map(ring=>ring.map(([x,y])=>[x-center[0],center[1]-y]));
 }
 function makePlanSvg(f,ghost=false){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),g=document.createElementNS(ns,'g');
  svg.setAttribute('class','floor-plan-overlay'+(ghost?' floor-plan-ghost':''));
  svg.setAttribute('aria-hidden','true');svg.setAttribute('width','1');svg.setAttribute('height','1');svg.style.cssText='position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none';
  const geometry=makePlanGeometry(f);
+ const defs=document.createElementNS(ns,'defs'), pattern=document.createElementNS(ns,'pattern'), hatch=document.createElementNS(ns,'path');
+ pattern.id='footprint-hatch';pattern.setAttribute('width','8');pattern.setAttribute('height','8');pattern.setAttribute('patternUnits','userSpaceOnUse');
+ hatch.setAttribute('d','M0 8L8 0');hatch.setAttribute('stroke','#ffcf4a');pattern.append(hatch);defs.append(pattern);svg.append(defs);
  geometry.forEach((points,index)=>{
-  if(points.length<3)return;
-  const poly=document.createElementNS(ns,'polygon');
+  const closed=index<f.rings.length;
+  const poly=document.createElementNS(ns,closed?'polygon':'polyline');
   poly.setAttribute('points',points.map(p=>p[0]+','+p[1]).join(' '));
-  poly.setAttribute('fill',ghost?'#9b59b633':'#2878b522');
+  poly.setAttribute('fill',!closed?'none':index===f.footprint?'url(#footprint-hatch)':ghost?'#9b59b633':'#2878b522');
   poly.setAttribute('stroke',ghost?'#8e44ad':'#1769aa');
-  poly.setAttribute('stroke-width',index===0?'2.5':'1.5');
+  poly.setAttribute('stroke-width',index===f.footprint?'2.5':'1.5');
   poly.setAttribute('vector-effect','non-scaling-stroke');
   g.append(poly);
  });
@@ -314,13 +319,17 @@ function makePlanSvg(f,ghost=false){
 }
 function drawPlanLayer(f,ghost=false){
  if(!f.planPlacement)return null;
- const item=makePlanSvg(f,ghost),p=f.planPlacement,z=map.getZoom();
+ const item=makePlanSvg(f,ghost);
+ positionPlanLayer(item,f.planPlacement);
+ item.group.setAttribute('opacity',ghost?'.72':'1');
+ return item;
+}
+function positionPlanLayer(item,p){
+ const z=map.getZoom();
  const k=p.meters_per_unit*map.options.crs.scale(z)/(EARTH_CIRCUMFERENCE*Math.cos(p.lat*RAD));
  const origin=map.latLngToLayerPoint([p.lat,p.lon]),[dx,dy]=cadOffsetPixels(p.cad_center,p,z);
  L.DomUtil.setPosition(item.svg,origin);
  item.group.setAttribute('transform','translate('+dx+' '+dy+') rotate('+p.clockwise_deg+') scale('+k+')');
- item.group.setAttribute('opacity',ghost?'.72':'1');
- return item;
 }
 let visiblePlanFloor=null;
 function removePlanLayer(f){const layer=planLayers.get(f);if(layer){layer.remove();planLayers.delete(f);}}
@@ -353,20 +362,6 @@ function updateAllPlanOverlays(){
  if(activePlanPlacement?.ghost){const p=activePlanPlacement.ghostPose;if(p)drawActiveGhost(p);}
 }
 map.on('zoom viewreset moveend',updateAllPlanOverlays);
-function inheritedPlacement(sourceFloor,targetFloor){
- const src=sourceFloor.planPlacement;if(!src)return null;
- const ratio=Number(targetFloor.unit||1)/Number(src.meters_per_unit||1),targetCenter=floorCadCenter(targetFloor);
- const equivalent=targetCenter.map(v=>v*ratio),ll=cadToGeographic(equivalent,src);
- return {lat:ll.lat,lon:ll.lon,cad_center:targetCenter,meters_per_unit:Number(targetFloor.unit)||1,clockwise_deg:src.clockwise_deg,inheritedFrom:sourceFloor.key,provisional:true};
-}
-function propagatePlacement(sourceBuilding,sourceFloor){
- sourceBuilding.floors.forEach(f=>{
-  if(f===sourceFloor)return;
-  f.planPlacement=inheritedPlacement(sourceFloor,f);
-  f.planPlacementConfirmed=false;
-  removePlanLayer(f);
- });
-}
 function lockLandSpaceEditing(){
  const locked=[];
  [landGroup,spaceGroup].forEach(group=>group.eachLayer(layer=>{
@@ -385,79 +380,70 @@ function beginFloorPlanPlacement(buildingId,floorKey){
  hideAllFloorPlans();visiblePlanFloor=f;
  activePlanPlacement={building:found.building,buildingId,floorKey,floor:f,rotation:prior?.clockwise_deg||0,pose:prior?{...prior}:{lat:map.getCenter().lat,lon:map.getCenter().lng,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1,clockwise_deg:0},ghost:null,ghostPose:null,positioned:false,lastPointer:null,lockedLayers:lockLandSpaceEditing()};
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=false;map.getContainer().style.cursor='crosshair';
- updateFloorPlanGhost(activePlanPlacement.pose);
- say('پلان '+f.title+' به نشانگر متصل است؛ حرکت ماوس محل تقریبی را تعیین می‌کند. کلیک اول محل را ثابت می‌کند؛ سپس Alt+حرکت برای جابه‌جایی و Alt+Shift+حرکت برای چرخش. کلیک دوم جانمایی اولیه را ثبت می‌کند.');
+ document.getElementById('confirmPlanPlacement').disabled=true;
+ drawActiveGhost(activePlanPlacement.pose);
+ say('پلان '+f.title+' به نشانگر متصل است؛ حرکت ماوس محل تقریبی را تعیین می‌کند. کلیک، محل تقریبی را ثابت می‌کند. زیربنای پیشنهادی با هاشور مشخص است.');
 }
 function drawActiveGhost(pose){
  const p=activePlanPlacement;if(!p)return;
- if(p.ghost?.svg)p.ghost.svg.remove();
- const f=p.floor,temporary={...f,planPlacement:{...pose,cad_center:floorCadCenter(f),meters_per_unit:Number(f.unit)||1}};
- p.ghost=drawPlanLayer(temporary,true);p.ghostPose=pose;
+ if(p.ghost)positionPlanLayer(p.ghost,pose);
+ else p.ghost=drawPlanLayer({...p.floor,planPlacement:pose},true);
+ p.ghostPose=pose;
 }
 function updateFloorPlanGhost(latlng){
  const p=activePlanPlacement;if(!p)return;
- const pose={lat:latlng.lat,lon:L.Util.wrapNum(latlng.lng,[-180,180],true),cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation};
+ const pose={...p.pose,lat:latlng.lat,lon:L.Util.wrapNum(latlng.lng,[-180,180],true),clockwise_deg:p.rotation};
  drawActiveGhost(pose);
-}
-function adjustFloorPlanWithPointer(latlng,originalEvent){
- const p=activePlanPlacement;if(!p?.positioned||!originalEvent?.altKey)return;
- const previous=p.lastPointer||latlng;
- if(originalEvent.shiftKey){
-  const delta=(latlng.lng-previous.lng)*100;
-  p.rotation=(p.rotation+delta+360)%360;
-  const pose={...(p.ghostPose||p.pose),clockwise_deg:p.rotation};
-  drawActiveGhost(pose);
- }else{
-  const pose=p.ghostPose||p.pose;
-  const next={...pose,lat:pose.lat+(latlng.lat-previous.lat),lon:L.Util.wrapNum(pose.lon+(latlng.lng-previous.lng),[-180,180],true),clockwise_deg:p.rotation};
-  drawActiveGhost(next);
- }
- p.lastPointer=latlng;
 }
 function cancelFloorPlanPlacement(){
  if(!activePlanPlacement)return;
  activePlanPlacement.ghost?.svg.remove();restoreLandSpaceEditing(activePlanPlacement.lockedLayers);activePlanPlacement=null;
  const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
  map.getContainer().style.cursor='';
+ if(visiblePlanFloor?.planPlacement)renderFloorPlan(visiblePlanFloor);
  say('جانمایی لغو شد؛ تغییرات ذخیره نشد.');
 }
 function commitFloorPlanPlacement(){
- const p=activePlanPlacement;if(!p?.ghostPose)return;
+ const p=activePlanPlacement;if(!p?.positioned||!p.ghostPose)return;
  p.ghost?.svg.remove();
- const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation,provisional:true};
- p.floor.planPlacement=placement;p.floor.planPlacementConfirmed=false;
- hideAllFloorPlans();visiblePlanFloor=p.floor;renderFloorPlan(p.floor);propagatePlacement(p.building,p.floor);
+ const placement={...p.ghostPose,cad_center:floorCadCenter(p.floor),meters_per_unit:Number(p.floor.unit)||1,clockwise_deg:p.rotation,provisional:false};
+ p.floor.planPlacement=placement;p.floor.planPlacementConfirmed=true;
+ hideAllFloorPlans();visiblePlanFloor=p.floor;renderFloorPlan(p.floor);
  restoreLandSpaceEditing(p.lockedLayers);activePlanPlacement=null;const controls=document.getElementById('planPlacementControls');if(controls)controls.hidden=true;
  map.getContainer().style.cursor='';refreshLists();
- say('جانمایی اولیه ثبت شد و فقط پلان همین طبقه نمایش داده می‌شود؛ موقعیت و زاویه به طبقات دیگر منتقل شد، بدون تأیید نهایی.');
+ say('جانمایی این طبقه تأیید شد؛ طبقات دیگر تغییر نکردند.');
 }
 map.on('mousemove',e=>{
  const p=activePlanPlacement;if(!p)return;
  if(!p.positioned)updateFloorPlanGhost(e.latlng);
- else if(e.originalEvent?.altKey)adjustFloorPlanWithPointer(e.latlng,e.originalEvent);
- else p.lastPointer=e.latlng;
 });
-map.on('click',()=>{
- const p=activePlanPlacement;if(!p)return;
- if(!p.positioned){p.positioned=true;p.lastPointer=null;say('محل تقریبی ثبت شد. برای اصلاح، Alt را نگه دارید و ماوس را حرکت دهید؛ برای چرخش Alt+Shift. کلیک بعدی جانمایی اولیه را ثبت می‌کند.');return;}
- commitFloorPlanPlacement();
+map.on('click',e=>{
+ const p=activePlanPlacement;if(!p||p.positioned)return;
+ updateFloorPlanGhost(e.latlng);p.positioned=true;
+ document.getElementById('confirmPlanPlacement').disabled=false;
+ say('برای جابه‌جایی Alt+کشیدن چپ و برای چرخش Alt+کشیدن راست. پس از بررسی، جانمایی را تأیید کنید.');
 });
 const placementGestureContainer=map.getContainer();
 placementGestureContainer.addEventListener('mousedown',e=>{
- if(!activePlanPlacement||!activePlanPlacement.positioned||!e.altKey)return;
- e.preventDefault();e.stopPropagation();
- map.dragging.disable();
+ const p=activePlanPlacement;
+ if(!p?.positioned||!e.altKey||![0,2].includes(e.button))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ p.drag={button:e.button,start:map.mouseEventToContainerPoint(e),pose:{...p.ghostPose}};
 },{capture:true});
-placementGestureContainer.addEventListener('mousemove',e=>{
- if(!activePlanPlacement||!activePlanPlacement.positioned||!e.altKey)return;
- e.preventDefault();e.stopPropagation();
- const ll=map.mouseEventToLatLng(e);
- adjustFloorPlanWithPointer(ll,e);
+window.addEventListener('mousemove',e=>{
+ const p=activePlanPlacement,d=p?.drag;if(!d||!e.altKey)return;
+ const now=map.mouseEventToContainerPoint(e),c=map.latLngToContainerPoint([d.pose.lat,d.pose.lon]);
+ if(d.button===0){
+  const ll=map.containerPointToLatLng(c.add(now.subtract(d.start)));
+  drawActiveGhost({...d.pose,lat:ll.lat,lon:ll.lng});
+ }else{
+  const angle=q=>Math.atan2(q.y-c.y,q.x-c.x)/RAD;
+  p.rotation=(d.pose.clockwise_deg+angle(now)-angle(d.start)+720)%360;
+  drawActiveGhost({...d.pose,clockwise_deg:p.rotation});
+ }
 },{capture:true});
-placementGestureContainer.addEventListener('mouseup',e=>{
- if(activePlanPlacement&&e.altKey){e.preventDefault();e.stopPropagation();}
- if(map.dragging&&!map.dragging.enabled())map.dragging.enable();
-},{capture:true});
-window.addEventListener('mouseup',()=>{if(map.dragging&&!map.dragging.enabled())map.dragging.enable();});
+for(const event of ['mouseup','blur'])window.addEventListener(event,()=>{if(activePlanPlacement)activePlanPlacement.drag=null;});
+placementGestureContainer.addEventListener('contextmenu',e=>{if(activePlanPlacement?.positioned&&e.altKey){e.preventDefault();e.stopImmediatePropagation();}},true);
+document.getElementById('confirmPlanPlacement').addEventListener('click',commitFloorPlanPlacement);
 document.getElementById('cancelPlanPlacement')?.addEventListener('click',cancelFloorPlanPlacement);
 document.addEventListener('keydown',e=>{if(activePlanPlacement&&e.key==='Escape'){e.preventDefault();cancelFloorPlanPlacement();}});
