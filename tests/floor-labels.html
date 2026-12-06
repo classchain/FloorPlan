@@ -1,0 +1,19 @@
+<!doctype html><html lang="fa"><meta charset="utf-8"><title>Floor editor regression</title><pre id="result">RUNNING</pre><script src="../floor-labels.js"></script><script>
+(async()=>{
+ const assert=(condition,message)=>{if(!condition)throw Error(message)};
+ const rect=(x,y,s)=>[[x,y],[x+s,y],[x+s,y+s],[x,y+s]];
+ const f={key:'G',title:'همکف',fileName:'G.dxf',unit:.01,rings:[rect(20,20,20),rect(0,0,100),rect(60,60,20)],paths:[[[1,0],[4,5]]],rooms:[]};
+ const other={...f,key:'1',rooms:[]},b={id:'B',name:'نمونه',floors:[f,other]};
+ const open=record=>{openFloorLabels(b,record,()=>{});return document.querySelector('dialog[open] > div').shadowRoot};
+ let root=open(f);const el=id=>root.getElementById(id);const click=id=>el(id).click();
+ assert(el('rooms').disabled,'approval gate');assert(el('floorOverlay')&&el('map').querySelector('polyline'),'outline and open line');
+ click('floorYes');assert(f.rooms.length===2&&f.rooms[0].ringIndex===0&&f.rooms[1].ringIndex===2,'exclude largest ring');
+ assert(Math.abs(f.rooms[0].area_m2-.04)<1e-10,'unit conversion');click('audit');assert(el('map').querySelectorAll('.missing').length===2,'audit missing');
+ const rooms=Array.from(el('map').querySelectorAll('polygon')).filter(p=>typeof p.onclick==='function');
+ rooms[0].dispatchEvent(new MouseEvent('click'));rooms[1].dispatchEvent(new MouseEvent('click',{ctrlKey:true}));
+ el('roomQuery').value='۱';el('roomQuery').dispatchEvent(new Event('input'));el('roomResults').querySelector('button').click();
+ assert(f.rooms.every(r=>r.usageConfirmed&&r.usage_code===1&&r.label&&r.captionCAD),'bulk assignment');assert(el('map').querySelectorAll('.missing').length===0,'audit after assignment');
+ click('done');root=open(other);click('floorNo');assert(other.footprintReview==='rejected'&&!el('replace').hidden,'reject & replace');click('done');root=open(f);
+ assert(el('map').querySelectorAll('text').length===2&&!el('rooms').disabled,'restore floor labels');el('rooms').value='0';el('rooms').dispatchEvent(new Event('change'));click('clearRoom');assert(!f.rooms[0].usageConfirmed&&f.rooms[1].usageConfirmed,'clear only selected');assert(other.rooms.length===0,'floor isolation');click('done');document.querySelector('#result').textContent='PASS';
+})().catch(e=>document.querySelector('#result').textContent='FAIL: '+e.stack);
+</script></html>
