@@ -25,8 +25,8 @@ function refreshLists(){
       const floorsHtml=b.floors.map(f=>{
         const rooms=Array.isArray(f.rooms)?f.rooms:[];
         const floorDone=f.planPlacementConfirmed===true&&rooms.length>0&&rooms.every(r=>r.usageConfirmed===true);
-        const roomHtml=rooms.length?rooms.map(r=>'<div class="tree-row room-row '+(r.usageConfirmed===true?'is-confirmed':'is-pending')+'" data-room="'+escapeBuildingText(r.id||'')+'"><span>اتاق '+escapeBuildingText(r.name||r.id||'بدون شناسه')+'</span><small>'+(r.usageConfirmed===true?'تأیید کاربری':'در انتظار تأیید کاربری')+'</small></div>').join(''):'<div class="tree-placeholder">اتاقی ثبت نشده است</div>';
-        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small class="'+(f.planPlacementConfirmed?'placement-ok':'')+'">'+(f.planPlacementConfirmed?'تأیید جانمایی':'در انتظار جانمایی')+'</small></div><div class="tree-plan-row"><span class="plan-file-name" role="button" tabindex="0" data-plan-show="'+escapeBuildingText(b.id+':'+f.key)+'" title="نمایش پلان این طبقه">'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacementConfirmed?'ویرایش جانمایی':'جانمایی اولیه پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
+        const roomHtml=rooms.length?rooms.map(r=>'<div class="tree-row room-row '+(r.usageConfirmed===true?'is-confirmed':'is-pending')+'" data-room="'+escapeBuildingText(r.id||'')+'"><span>اتاق '+escapeBuildingText(r.label||r.name||r.id||'بدون شناسه')+'</span><small>'+(r.usageConfirmed===true?'تأیید کاربری':'در انتظار تأیید کاربری')+'</small></div>').join(''):'<div class="tree-placeholder">اتاقی ثبت نشده است</div>';
+        return '<div class="tree-floor"><div class="tree-row floor-row '+(floorDone?'is-confirmed':'is-pending')+'" data-floor="'+escapeBuildingText(b.id+':'+f.key)+'"><span>'+escapeBuildingText(f.title)+'</span><small class="'+(f.planPlacementConfirmed?'placement-ok':'')+'">'+(f.planPlacementConfirmed?'تأیید جانمایی':'در انتظار جانمایی')+'</small></div><div class="tree-plan-row"><span class="plan-file-name" role="button" tabindex="0" data-plan-show="'+escapeBuildingText(b.id+':'+f.key)+'" title="باز کردن پلان و لیبل‌زنی این طبقه">'+escapeBuildingText(f.fileName||'پلان DXF')+'</span><button type="button" class="plan-place-button" data-plan-place="'+escapeBuildingText(b.id+':'+f.key)+'">'+(f.planPlacementConfirmed?'ویرایش جانمایی':'جانمایی اولیه پلان')+'</button></div><div class="tree-rooms">'+roomHtml+'</div></div>';
       }).join('');
       return '<div class="tree-building"><div class="list-item building-list-item tree-row '+(buildingDone?'is-confirmed':'is-pending')+'" data-building="'+escapeBuildingText(b.id)+'"><span><b>'+escapeBuildingText(b.name)+'</b><small>'+escapeBuildingText(b.id)+' · '+escapeBuildingText(buildingUsageLabel(b.building_usage))+'</small></span><button class="delete-record" data-delete-building="'+escapeBuildingText(b.id)+'" title="حذف ساختمان">×</button></div><div class="tree-floors">'+floorsHtml+'</div></div>';
     }).join(''):'<div class="tree-placeholder">ساختمانی برای این فضا ثبت نشده است</div>';
@@ -37,7 +37,7 @@ function refreshLists(){
   ll?.querySelectorAll('[data-delete-land]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('land',b.dataset.deleteLand);});
   sl?.querySelectorAll('[data-delete-space]').forEach(b=>b.onclick=e=>{e.stopPropagation();deleteRecord('space',b.dataset.deleteSpace);});
   sl?.querySelectorAll('[data-delete-building]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();confirmBuildingDelete(btn.dataset.deleteBuilding);});
-  sl?.querySelectorAll('[data-plan-show]').forEach(el=>{const showPlan=e=>{e.stopPropagation();const [buildingId,floorKey]=el.dataset.planShow.split(':');showFloorPlan(buildingId,floorKey);};el.onclick=showPlan;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPlan(e);}};});
+  sl?.querySelectorAll('[data-plan-show]').forEach(el=>{const showPlan=e=>{e.stopPropagation();const [buildingId,floorKey]=el.dataset.planShow.split(':');openFloorPlanEditor(buildingId,floorKey);};el.onclick=showPlan;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showPlan(e);}};});
   sl?.querySelectorAll('[data-plan-place]').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const [buildingId,floorKey]=btn.dataset.planPlace.split(':');beginFloorPlanPlacement(buildingId,floorKey);});
 }
 function deleteRecord(kind,id){const record=kind==='land'?lands.find(x=>x.id===id):spaces.find(x=>x.id===id);if(!record)return;if(kind==='land'){const linked=spaces.filter(sp=>(sp.landIds||[]).includes(id));if(linked.length){say('این زمین به فضای '+linked.map(x=>x.name).join('، ')+' مرتبط است؛ ابتدا آن فضا را حذف کنید.');return;}}show(`<h3>تأیید حذف</h3><p>آیا از حذف ${kind==='land'?'زمین':'فضا'} «${record.name}» مطمئن هستید؟ این اقدام قابل بازگشت نیست.</p><div class="row"><button id="confirmDeleteRecord" style="background:#b33">حذف</button><button id="cancelDeleteRecord">لغو</button></div>`);document.getElementById('cancelDeleteRecord').onclick=close;document.getElementById('confirmDeleteRecord').onclick=()=>{close();if(record.layer){if(typeof record.layer.eachLayer==='function')record.layer.eachLayer(l=>map.removeLayer(l));map.removeLayer(record.layer);}if(kind==='land')lands=lands.filter(x=>x.id!==id);else spaces=spaces.filter(x=>x.id!==id);activeRecordKeys.delete(kind+':'+id);refreshLists();say(`${kind==='land'?'زمین':'فضا'} حذف شد.`);};}
@@ -315,6 +315,16 @@ function makePlanSvg(f,ghost=false){
   poly.setAttribute('vector-effect','non-scaling-stroke');
   g.append(poly);
  });
+ if(!ghost){
+  const [cx,cy]=f.planPlacement.cad_center;
+  for(const room of f.rooms||[]){
+   const a=room.captionCAD;if(!a||!room.label)continue;
+   const t=document.createElementNS(ns,'text');t.setAttribute('text-anchor','middle');t.setAttribute('direction','rtl');t.setAttribute('font-size',a.size);t.style.cssText='fill:#102928;stroke:white;paint-order:stroke;stroke-width:.16em';
+   for(const [i,line] of [room.label,room.area_m2.toLocaleString('fa-IR',{maximumFractionDigits:2})+' مترمربع'].entries()){
+    const span=document.createElementNS(ns,'tspan');span.setAttribute('x',a.x-cx);span.setAttribute('y',cy-a.y+(i?1:-.2)*a.size);span.textContent=line;t.append(span);
+   }g.append(t);
+  }
+ }
  svg.append(g);map.getPanes().overlayPane.append(svg);return {svg,group:g};
 }
 function drawPlanLayer(f,ghost=false){
@@ -342,6 +352,13 @@ function showFloorPlan(buildingId,floorKey){
  if(!map.hasLayer(satellite)){satellite.addTo(map);if(map.hasLayer(osm))map.removeLayer(osm);}
  const item=drawPlanLayer(f,false);if(item)planLayers.set(f,{...item,remove:()=>item.svg.remove()});
  say('پلان '+f.title+' نمایش داده شد؛ سایر پلان‌های ساختمان پنهان هستند.');
+}
+function openFloorPlanEditor(buildingId,floorKey){
+ const found=findFloor(buildingId,floorKey);if(!found?.floor)return;
+ if(activePlanPlacement)cancelFloorPlanPlacement();
+ if(found.floor.planPlacementConfirmed)showFloorPlan(buildingId,floorKey);
+ const category=Array.from(buildingUsageGroups).find(([,types])=>types.includes(found.building.building_usage))?.[0];
+ openFloorLabels(found.building,found.floor,()=>{refreshLists();renderFloorPlan(found.floor);},category);
 }
 function renderFloorPlan(f){
  if(visiblePlanFloor!==f){removePlanLayer(f);return;}
